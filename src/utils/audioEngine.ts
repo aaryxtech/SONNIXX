@@ -172,40 +172,140 @@ export function encodeAudioBufferToMp3(buffer: AudioBuffer): Blob {
   return new Blob(blobParts, {type: 'audio/mpeg'});
 }
 
+const FEMALE_VOICE_PATTERNS = [
+  /\bfemale\b/i,
+  /\bwoman\b/i,
+  /\bgirl\b/i,
+  /\bgoogle us english\b/i,
+  /\bgoogle uk english female\b/i,
+  /\bgoogle हिन्दी\b/i,
+  /\b(aria|jenny|zira|samantha|victoria|karen|moira|tessa|fiona|serena|kate|veena|lekha|heera|swara|kalpana|neerja|pallavi|kyoko|nanami|haruka|sayaka|yuna|sunhi|xiaoxiao|xiaoyi|yaoyao|ting-ting|mei-jia|sin-ji|paulina|monica|helena|laura|lucia|amelie|denise|julie|katja|hedda|elsa|isabella|luciana|francisca|mariam|salma|leila|ana|ava|emma|michelle|allison|susan|kathy|vicki|agnes|siri)\b/i,
+];
+
+const MALE_VOICE_PATTERNS = [
+  /\bmale\b/i,
+  /\bman\b/i,
+  /\bboy\b/i,
+  /\bgoogle uk english male\b/i,
+  /\b(daniel|david|mark|alex|rishi|aaron|arthur|brian|christopher|eric|fred|gordon|guy|andrew|roger|ryan|steffan|thomas|oliver|george|lee|reed|ralph|albert|bruce|junior|madhur|prabhat|hemant|neeraj|otoya|keita|ichiro|hyun|injoon|yunxi|yunjian|yunyang|kangkang|jorge|diego|enrique|pablo|henri|stefan|conrad|florian|matteo|cosimo|fabio|antonio|hamed|naayf|tarik)\b/i,
+];
+
+function classifyBrowserVoiceGender(voice: SpeechSynthesisVoice): 'female' | 'male' | 'unknown' {
+  const name = voice.name;
+  // Check female patterns first so "female" never matches "male"
+  if (FEMALE_VOICE_PATTERNS.some((re) => re.test(name))) {
+    return 'female';
+  }
+  if (MALE_VOICE_PATTERNS.some((re) => re.test(name))) {
+    return 'male';
+  }
+  return 'unknown';
+}
+
+const PERSONA_ORDER_BY_GENDER: Record<string, number> = {
+  aria: 0,
+  kaori: 1,
+  sofia: 2,
+  elena: 3,
+  marcus: 0,
+  arjun: 1,
+  minho: 2,
+  devon: 3,
+};
+
 export function pickBrowserVoice(
   bcp47: string,
   genderHint: 'female' | 'male',
-): SpeechSynthesisVoice | null {
-  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return null;
+  voiceId = 'aria',
+): {voice: SpeechSynthesisVoice | null; matchedGender: boolean} {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+    return {voice: null, matchedGender: false};
+  }
   const voices = window.speechSynthesis.getVoices();
-  if (!voices.length) return null;
+  if (!voices.length) {
+    return {voice: null, matchedGender: false};
+  }
 
-  const langPrefix = bcp47.split('-')[0].toLowerCase();
+  const lowerBcp = bcp47.toLowerCase();
+  const langPrefix = lowerBcp.split('-')[0];
   const matching = voices.filter(
     (v) =>
-      v.lang.toLowerCase() === bcp47.toLowerCase() ||
-      v.lang.toLowerCase().startsWith(langPrefix),
+      v.lang.toLowerCase() === lowerBcp ||
+      v.lang.toLowerCase().startsWith(`${langPrefix}-`) ||
+      v.lang.toLowerCase() === langPrefix,
   );
   const pool = matching.length > 0 ? matching : voices;
 
-  const femaleHints = ['aria', 'samantha', 'victoria', 'karen', 'zira', 'siri', 'female', 'kyoko', 'yuna', 'lekha', 'heera', 'google'];
-  const maleHints = ['daniel', 'alex', 'david', 'mark', 'rishi', 'male', 'otoya', 'hyun'];
-  const targetHints = genderHint === 'female' ? femaleHints : maleHints;
+  // Prefer exact locale match first, then same language prefix
+  const sortedPool = [...pool].sort((a, b) => {
+    const aExact = a.lang.toLowerCase() === lowerBcp ? 0 : 1;
+    const bExact = b.lang.toLowerCase() === lowerBcp ? 0 : 1;
+    if (aExact !== bExact) return aExact - bExact;
+    // Persona-specific accent hints for bilingual speakers
+    if (voiceId === 'arjun') {
+      const aIn = a.lang.toLowerCase().includes('-in') ? 0 : 1;
+      const bIn = b.lang.toLowerCase().includes('-in') ? 0 : 1;
+      if (aIn !== bIn) return aIn - bIn;
+    }
+    return 0;
+  });
 
-  const preferred = pool.find((v) =>
-    targetHints.some((hint) => v.name.toLowerCase().includes(hint)),
+  const genderMatches = sortedPool.filter(
+    (v) => classifyBrowserVoiceGender(v) === genderHint,
   );
-  return preferred || pool[0] || null;
+
+  if (genderMatches.length > 0) {
+    const personaIdx = PERSONA_ORDER_BY_GENDER[voiceId] ?? 0;
+    const picked = genderMatches[personaIdx % genderMatches.length];
+    return {voice: picked, matchedGender: true};
+  }
+
+  // Prefer neutral/unknown voice over opposite-gender voice if present
+  const unknownMatches = sortedPool.filter(
+    (v) => classifyBrowserVoiceGender(v) === 'unknown',
+  );
+  if (unknownMatches.length > 0) {
+    return {voice: unknownMatches[0], matchedGender: false};
+  }
+
+  return {voice: sortedPool[0] || null, matchedGender: false};
 }
 
-export function estimateSegmentsDurationSec(segments: SpeechSegment[], speed: number): number {
-  const words = segments.reduce(
-    (acc, seg) => acc + seg.text.split(/\s+/).filter(Boolean).length,
-    0,
-  );
-  const pauseSec = segments.reduce((acc, seg) => acc + seg.pauseAfterMs / 1000, 0);
-  const speechSec = (words / Math.max(0.5, 2.4 * speed));
-  return Math.max(1.5, Math.round((speechSec + pauseSec) * 10) / 10);
+export function estimateSegmentsDurationSec(
+  segments: SpeechSegment[],
+  effectiveRate: number,
+  bcp47 = 'en-US',
+): number {
+  const fullText = segments
+    .map((s) => s.text)
+    .join(' ')
+    .trim();
+  if (!fullText) return 1.0;
+
+  const langPrefix = bcp47.split('-')[0].toLowerCase();
+  const cjkChars = (
+    fullText.match(/[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af]/g) || []
+  ).length;
+  const nonSpaceChars = fullText.replace(/\s+/g, '').length;
+  const words = fullText.split(/\s+/).filter(Boolean).length;
+
+  let baseSec: number;
+  if (cjkChars > nonSpaceChars * 0.35 || langPrefix === 'ja' || langPrefix === 'zh' || langPrefix === 'ko') {
+    const charsPerSec = langPrefix === 'ko' ? 5.8 : 5.3;
+    baseSec = nonSpaceChars / charsPerSec;
+  } else {
+    const byWords = words / 2.55;
+    const byChars = nonSpaceChars / 14.2;
+    baseSec = words <= 2 ? byChars : 0.55 * byWords + 0.45 * byChars;
+  }
+
+  const sentenceBreaks = Math.max(0, (fullText.match(/[.!?।。！？]+/g) || []).length - 1);
+  const commaBreaks = (fullText.match(/[,;،、]+/g) || []).length;
+  const punctuationSec = sentenceBreaks * 0.24 + commaBreaks * 0.09;
+
+  const rate = Math.max(0.45, Math.min(2.2, effectiveRate));
+  const totalSec = (baseSec + punctuationSec) / rate;
+  return Math.max(1.0, Math.round(totalSec * 10) / 10);
 }
 
 export function triggerBlobDownload(blob: Blob, filename: string): void {

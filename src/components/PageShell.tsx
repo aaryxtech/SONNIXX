@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import {VOICE_PERSONAS} from '../data/studioData';
 import {useStudio} from '../context/StudioContext';
-import type {PageRoute} from '../types/studio';
+import type {AudioScope, PageRoute} from '../types/studio';
 import {
   PeekingPixelCat,
   PixelSparkle,
@@ -21,7 +21,7 @@ import {
 } from './PixelArt';
 
 export function formatTime(seconds: number): string {
-  const safe = Math.max(0, Math.floor(seconds));
+  const safe = Math.max(0, Math.round(seconds));
   const mins = Math.floor(safe / 60);
   const secs = safe % 60;
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
@@ -37,6 +37,67 @@ export const TOOL_NAV_ITEMS: Array<{route: PageRoute; label: string}> = [
   {route: 'export', label: 'Audio Export'},
   {route: 'history', label: 'History'},
 ];
+
+const PLAYER_SCOPE_META: Record<
+  AudioScope,
+  {
+    kicker: string;
+    emptyTitle: string;
+    emptyHint: string;
+    actionRoute: PageRoute;
+    actionLabel: string;
+  }
+> = {
+  tts: {
+    kicker: 'Text to Speech Player',
+    emptyTitle: 'Ready to voice your script',
+    emptyHint: 'Click Generate Speech above to play and export audio for this tool.',
+    actionRoute: 'controls',
+    actionLabel: 'Speech Controls',
+  },
+  translate: {
+    kicker: 'Translation Voice Player',
+    emptyTitle: 'No translated speech loaded',
+    emptyHint: 'Translate text above, then click Speak Translation to listen here.',
+    actionRoute: 'tts',
+    actionLabel: 'Open in TTS',
+  },
+  rewrite: {
+    kicker: 'Script Narration Player',
+    emptyTitle: 'No refined script loaded',
+    emptyHint: 'Refine your draft above, then click Speak Script to audition pacing.',
+    actionRoute: 'controls',
+    actionLabel: 'Tune Pacing',
+  },
+  voices: {
+    kicker: 'Voice Audition Player',
+    emptyTitle: 'Audition any speaking persona',
+    emptyHint: 'Click Preview on any voice card above to compare tone and accent.',
+    actionRoute: 'tts',
+    actionLabel: 'Use in TTS',
+  },
+  controls: {
+    kicker: 'Calibration Test Player',
+    emptyTitle: 'Test your speed, pitch & pauses',
+    emptyHint: 'Click Test Current Controls above to hear your calibration settings.',
+    actionRoute: 'tts',
+    actionLabel: 'Open TTS',
+  },
+  history: {
+    kicker: 'Archive Playback Deck',
+    emptyTitle: 'No saved clip selected',
+    emptyHint: 'Click Play on any saved item above to review or export it.',
+    actionRoute: 'export',
+    actionLabel: 'Audio Export',
+  },
+  global: {
+    kicker: 'Studio Audio Player',
+    emptyTitle: 'No audio clip loaded',
+    emptyHint: 'Generate speech in any tool or load a clip from History.',
+    actionRoute: 'tts',
+    actionLabel: 'Create Speech',
+  },
+};
 
 export function SiteHeader({
   theme,
@@ -271,69 +332,123 @@ export function SubpageHero({
   );
 }
 
-
-export function InlineAudioPlayerCard() {
+export function InlineAudioPlayerCard({scope = 'global'}: {scope?: AudioScope}) {
   const {
-    activeAudio,
-    waveformPeaks,
-    isPlaying,
-    currentTime,
-    duration,
     controls,
+    setControls,
+    getAudioForScope,
+    getWaveformForScope,
+    isScopePlaying,
+    getScopeTime,
+    getExportNotice,
     togglePlayPause,
     seekAudio,
+    clearScopeAudio,
     exportAudio,
     exportingFormat,
-    exportNotice,
     navigate,
   } = useStudio();
 
+  const meta = PLAYER_SCOPE_META[scope];
+  const scopedAudio = getAudioForScope(scope);
+  const waveformPeaks = getWaveformForScope(scope);
+  const playing = isScopePlaying(scope);
+  const {currentTime, duration} = getScopeTime(scope);
+  const exportNotice = getExportNotice(scope);
+
   const progressRatio = duration > 0 ? Math.min(1, currentTime / duration) : 0;
   const activeVoice =
-    VOICE_PERSONAS.find((v) => v.id === activeAudio?.voiceId) || VOICE_PERSONAS[0];
+    VOICE_PERSONAS.find((v) => v.id === scopedAudio?.voiceId) || VOICE_PERSONAS[0];
 
   return (
-    <div className="rounded-[24px] bg-gradient-to-br from-[#F4EEFB] via-[#F5EFFB] to-[#F8F2FA] dark:from-[#1A1529] dark:via-[#1C172D] dark:to-[#201A34] border border-[#E6DBF5] dark:border-[#31284D] p-5 sm:p-6 shadow-sm space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="space-y-0.5">
+    <div className="rounded-[24px] bg-gradient-to-br from-[#F4EEFB] via-[#F5EFFB] to-[#F8F2FA] dark:from-[#1A1529] dark:via-[#1C172D] dark:to-[#201A34] border border-[#E6DBF5] dark:border-[#31284D] p-4 sm:p-6 shadow-sm space-y-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="space-y-0.5 min-w-0">
           <div className="text-xs font-semibold text-[#693CF7] dark:text-purple-300">
-            Studio Audio Player
+            {meta.kicker}
           </div>
-          <div className="text-sm font-bold text-[#17161B] dark:text-white">
-            {activeAudio
-              ? `${activeVoice.name} · ${activeAudio.language.toUpperCase()} · ${controls.speed.toFixed(2)}× speed`
-              : 'No audio loaded yet — generate speech above to listen'}
+          <div className="text-sm font-bold text-[#17161B] dark:text-white truncate">
+            {scopedAudio
+              ? `${activeVoice.name} (${activeVoice.genderHint === 'male' ? 'Male' : 'Female'}) · ${scopedAudio.language.toUpperCase()} · ${controls.speed.toFixed(2)}×`
+              : meta.emptyTitle}
           </div>
+          {!scopedAudio && (
+            <p className="text-xs text-[#645E75] dark:text-purple-200/70">
+              {meta.emptyHint}
+            </p>
+          )}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div
+            className="inline-flex items-center gap-1 rounded-xl bg-white/85 dark:bg-[#231C3A] border border-[#E2D6F5] dark:border-[#372D57] p-1"
+            role="group"
+            aria-label="Playback speed"
+          >
+            {[0.75, 1.0, 1.25, 1.5].map((spd) => {
+              const activeSpd = Math.abs(controls.speed - spd) < 0.03;
+              return (
+                <button
+                  key={spd}
+                  type="button"
+                  onClick={() => setControls((prev) => ({...prev, speed: spd}))}
+                  className={`px-2 py-1 rounded-lg text-[11px] font-mono-tabular font-semibold transition-colors ${
+                    activeSpd
+                      ? 'bg-[#6E41F7] text-white'
+                      : 'text-[#4B445E] dark:text-purple-200/80 hover:bg-[#EFE7FC] dark:hover:bg-[#31274E]'
+                  }`}
+                >
+                  {spd}×
+                </button>
+              );
+            })}
+          </div>
+
           <button
             type="button"
-            onClick={() => navigate('controls')}
+            onClick={() => navigate(meta.actionRoute)}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-white/85 dark:bg-[#231C3A] border border-[#E2D6F5] dark:border-[#372D57] hover:border-[#6E41F7] transition-colors whitespace-nowrap"
           >
             <SlidersHorizontal className="w-3.5 h-3.5 text-[#6E41F7]" />
-            <span>Speech Controls</span>
+            <span>{meta.actionLabel}</span>
           </button>
+
+          {scopedAudio && (
+            <button
+              type="button"
+              onClick={() => clearScopeAudio(scope)}
+              aria-label="Clear audio from player"
+              title="Clear audio"
+              className="w-8 h-8 rounded-xl bg-white/85 dark:bg-[#231C3A] border border-[#E2D6F5] dark:border-[#372D57] flex items-center justify-center text-[#5A536D] dark:text-purple-200 hover:border-red-400 hover:text-red-500 transition-colors"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
         </div>
       </div>
 
-      <div className="flex flex-col md:flex-row md:items-center gap-4">
+      {scopedAudio && (
+        <div className="rounded-xl bg-white/70 dark:bg-[#14111E]/75 border border-[#E5DAF6] dark:border-[#2E2547] px-3.5 py-2.5 text-xs text-[#3D374E] dark:text-purple-100/85 line-clamp-2">
+          {scopedAudio.text}
+        </div>
+      )}
+
+      <div className="flex flex-col md:flex-row md:items-center gap-3 sm:gap-4">
         <div className="flex items-center gap-2.5 flex-1 min-w-0">
           <button
             type="button"
-            onClick={togglePlayPause}
-            disabled={!activeAudio}
-            aria-label={isPlaying ? 'Pause audio' : 'Play audio'}
+            onClick={() => togglePlayPause(scope)}
+            disabled={!scopedAudio}
+            aria-label={playing ? 'Pause audio' : 'Play audio'}
             className="w-11 h-11 rounded-full bg-[#6E41F7] text-white flex items-center justify-center shrink-0 hover:opacity-90 disabled:opacity-40 transition-opacity"
           >
-            {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4 ml-0.5" />}
+            {playing ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4 ml-0.5" />}
           </button>
 
           <button
             type="button"
-            onClick={() => seekAudio(0)}
-            disabled={!activeAudio}
+            onClick={() => seekAudio(0, scope)}
+            disabled={!scopedAudio}
             aria-label="Restart playback"
             className="w-9 h-9 rounded-full bg-white/85 dark:bg-[#231C3A] border border-[#E2D6F5] dark:border-[#372D57] flex items-center justify-center text-[#4E485E] dark:text-purple-200 disabled:opacity-40 shrink-0"
           >
@@ -341,7 +456,7 @@ export function InlineAudioPlayerCard() {
           </button>
 
           <div
-            className="flex-1 flex items-center gap-[3px] h-10 cursor-pointer select-none min-w-[140px]"
+            className="flex-1 flex items-center gap-[2px] sm:gap-[3px] h-10 cursor-pointer select-none min-w-[110px]"
             role="slider"
             tabIndex={0}
             aria-label="Audio seek waveform"
@@ -350,19 +465,29 @@ export function InlineAudioPlayerCard() {
             aria-valuenow={Math.round(currentTime)}
             onClick={(e) => {
               const rect = e.currentTarget.getBoundingClientRect();
-              seekAudio((e.clientX - rect.left) / Math.max(1, rect.width));
+              seekAudio((e.clientX - rect.left) / Math.max(1, rect.width), scope);
+            }}
+            onKeyDown={(e) => {
+              if (!scopedAudio || duration <= 0) return;
+              if (e.key === 'ArrowRight') {
+                e.preventDefault();
+                seekAudio(Math.min(1, progressRatio + 0.05), scope);
+              } else if (e.key === 'ArrowLeft') {
+                e.preventDefault();
+                seekAudio(Math.max(0, progressRatio - 0.05), scope);
+              }
             }}
           >
             {waveformPeaks.map((peak, idx) => {
               const barFraction = idx / waveformPeaks.length;
-              const played = barFraction <= progressRatio && activeAudio !== null;
+              const played = barFraction <= progressRatio && scopedAudio !== null;
               return (
                 <div
                   key={idx}
                   className={`flex-1 rounded-full transition-colors ${
                     played ? 'bg-[#6E41F7]' : 'bg-[#D8CBF2] dark:bg-[#342A52]'
                   }`}
-                  style={{height: `${Math.round(peak * 34)}px`}}
+                  style={{height: `${Math.max(8, Math.round(peak * 34))}px`}}
                 />
               );
             })}
@@ -373,11 +498,11 @@ export function InlineAudioPlayerCard() {
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">
           <button
             type="button"
-            onClick={() => exportAudio('wav')}
-            disabled={!activeAudio || exportingFormat !== null}
+            onClick={() => exportAudio('wav', scope)}
+            disabled={!scopedAudio || exportingFormat !== null}
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-semibold bg-white dark:bg-[#231C3A] border border-[#E2D6F5] dark:border-[#372D57] hover:border-[#6E41F7] disabled:opacity-45 transition-colors whitespace-nowrap"
           >
             <Download className="w-3.5 h-3.5 text-[#6E41F7]" />
@@ -385,8 +510,8 @@ export function InlineAudioPlayerCard() {
           </button>
           <button
             type="button"
-            onClick={() => exportAudio('mp3')}
-            disabled={!activeAudio || exportingFormat !== null}
+            onClick={() => exportAudio('mp3', scope)}
+            disabled={!scopedAudio || exportingFormat !== null}
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-semibold bg-[#1B1A1F] dark:bg-[#6E41F7] text-white hover:opacity-90 disabled:opacity-45 transition-opacity whitespace-nowrap"
           >
             <Download className="w-3.5 h-3.5" />
@@ -590,7 +715,7 @@ export function SiteFooter() {
           </div>
         </div>
 
-        <div className="pt-5 border-t border-[#E4DAF4] dark:border-[#2C2344] flex items-center justify-between">
+        <div className="pt-5 pb-6 sm:pb-0 pr-28 sm:pr-36 border-t border-[#E4DAF4] dark:border-[#2C2344] flex items-center justify-between">
           <p className="text-xs text-[#6B647D] dark:text-purple-200/65">
             © 2026 SONIXX. All rights reserved.
           </p>

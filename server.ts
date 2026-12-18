@@ -33,47 +33,55 @@ const SUPPORTED_LANGUAGES: Record<string, {name: string; bcp47: string}> = {
 
 const VOICE_LIBRARY: Record<
   string,
-  {name: string; openRouterVoice: string; persona: string}
+  {name: string; gender: 'female' | 'male'; openRouterVoice: string; persona: string}
 > = {
   aria: {
     name: 'Aria',
+    gender: 'female',
     openRouterVoice: 'shimmer',
-    persona: 'Warm, crystal-clear studio narrator with natural phrasing',
+    persona: 'Warm, crystal-clear female studio narrator with natural phrasing',
   },
   marcus: {
     name: 'Marcus',
+    gender: 'male',
     openRouterVoice: 'echo',
-    persona: 'Grounded, resonant baritone ideal for explainers and podcasts',
+    persona: 'Grounded, resonant male baritone ideal for explainers and podcasts',
   },
   kaori: {
     name: 'Kaori',
+    gender: 'female',
     openRouterVoice: 'alloy',
-    persona: 'Expressive, upbeat multilingual presenter',
+    persona: 'Expressive, upbeat female multilingual presenter',
   },
   arjun: {
     name: 'Arjun',
+    gender: 'male',
     openRouterVoice: 'ash',
-    persona: 'Calm, confident conversational host for English and Hindi',
+    persona: 'Calm, confident male conversational host for English and Hindi',
   },
   sofia: {
     name: 'Sofia',
+    gender: 'female',
     openRouterVoice: 'coral',
-    persona: 'Bright, engaging storyteller with melodic pacing',
+    persona: 'Bright, engaging female storyteller with melodic pacing',
   },
   minho: {
     name: 'Min-ho',
+    gender: 'male',
     openRouterVoice: 'verse',
-    persona: 'Crisp, modern documentary and tech voice',
+    persona: 'Crisp, modern male documentary and tech voice',
   },
   elena: {
     name: 'Elena',
+    gender: 'female',
     openRouterVoice: 'sage',
-    persona: 'Poised, soothing wellness and educational guide',
+    persona: 'Poised, soothing female wellness and educational guide',
   },
   devon: {
     name: 'Devon',
+    gender: 'male',
     openRouterVoice: 'ballad',
-    persona: 'Dynamic, friendly creator voice for reels and scripts',
+    persona: 'Dynamic, friendly male creator voice for reels and scripts',
   },
 };
 
@@ -276,6 +284,123 @@ async function callOpenRouter(
       err instanceof Error && err.name === 'AbortError'
         ? 'OpenRouter request timed out. Please try again.'
         : 'Unable to reach OpenRouter service.';
+    return {ok: false, status: 502, error: msg};
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+function buildWavFromPcm16(pcmBuffer: Buffer, sampleRate = 24000, channels = 1): Buffer {
+  const byteRate = sampleRate * channels * 2;
+  const blockAlign = channels * 2;
+  const header = Buffer.alloc(44);
+  header.write('RIFF', 0);
+  header.writeUInt32LE(36 + pcmBuffer.length, 4);
+  header.write('WAVE', 8);
+  header.write('fmt ', 12);
+  header.writeUInt32LE(16, 16);
+  header.writeUInt16LE(1, 20);
+  header.writeUInt16LE(channels, 22);
+  header.writeUInt32LE(sampleRate, 24);
+  header.writeUInt32LE(byteRate, 28);
+  header.writeUInt16LE(blockAlign, 32);
+  header.writeUInt16LE(16, 34);
+  header.write('data', 36);
+  header.writeUInt32LE(pcmBuffer.length, 40);
+  return Buffer.concat([header, pcmBuffer]);
+}
+
+async function callOpenRouterAudioStream(
+  apiKey: string,
+  payload: Record<string, unknown>,
+): Promise<{ok: boolean; status: number; audioBase64?: string; transcript?: string; error?: string}> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+
+  try {
+    const appOrigin = process.env.APP_URL || 'https://sonixx.studio';
+    const response = await fetch(OPENROUTER_API_URL, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+        'HTTP-Referer': appOrigin,
+        'X-Title': 'SONIXX AI Voice Studio',
+      },
+      body: JSON.stringify({...payload, stream: true}),
+      signal: controller.signal,
+    });
+
+    if (!response.ok || !response.body) {
+      const json = (await response.json().catch(() => ({}))) as OpenRouterResponse;
+      return {
+        ok: false,
+        status: response.status,
+        error: sanitizeErrorText(
+          json?.error?.message || `OpenRouter audio request failed with status ${response.status}.`,
+        ),
+      };
+    }
+
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let lineBuffer = '';
+    const pcmChunks: Buffer[] = [];
+    let transcript = '';
+
+    while (true) {
+      const {done, value} = await reader.read();
+      if (done) break;
+      lineBuffer += decoder.decode(value, {stream: true});
+      const lines = lineBuffer.split('\n');
+      lineBuffer = lines.pop() || '';
+
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (!trimmed.startsWith('data:')) continue;
+        const dataStr = trimmed.slice(5).trim();
+        if (!dataStr || dataStr === '[DONE]') continue;
+        try {
+          const parsed = JSON.parse(dataStr) as {
+            choices?: Array<{
+              delta?: {
+                content?: string;
+                audio?: {data?: string; transcript?: string};
+              };
+            }>;
+          };
+          const delta = parsed?.choices?.[0]?.delta;
+          if (typeof delta?.audio?.data === 'string' && delta.audio.data.length > 0) {
+            pcmChunks.push(Buffer.from(delta.audio.data, 'base64'));
+          }
+          if (typeof delta?.audio?.transcript === 'string') {
+            transcript += delta.audio.transcript;
+          } else if (typeof delta?.content === 'string') {
+            transcript += delta.content;
+          }
+        } catch {
+          // Ignore malformed SSE comment/keepalive lines
+        }
+      }
+    }
+
+    if (pcmChunks.length === 0) {
+      return {ok: false, status: 502, error: 'Audio stream returned no audio frames.'};
+    }
+
+    const pcm = Buffer.concat(pcmChunks);
+    const wav = buildWavFromPcm16(pcm, 24000, 1);
+    return {
+      ok: true,
+      status: 200,
+      audioBase64: wav.toString('base64'),
+      transcript: transcript.trim(),
+    };
+  } catch (err) {
+    const msg =
+      err instanceof Error && err.name === 'AbortError'
+        ? 'OpenRouter audio request timed out.'
+        : 'Unable to stream OpenRouter audio.';
     return {ok: false, status: 502, error: msg};
   } finally {
     clearTimeout(timeout);
@@ -495,22 +620,22 @@ async function startServer(): Promise<void> {
 
       const requestedTextModel = validateModelId(body?.model);
 
-      // Step 1: Automatically try OpenRouter native audio voice models
+      // Step 1: Automatically try OpenRouter native audio voice models via streaming PCM16 -> WAV
       const audioModels = getPreferredAudioModels();
       let lastAudioStatus = 0;
 
       for (const audioModel of audioModels) {
-        const audioAttempt = await callOpenRouter(apiKey, {
+        const audioAttempt = await callOpenRouterAudioStream(apiKey, {
           model: audioModel,
           modalities: ['text', 'audio'],
           audio: {
             voice: voiceInfo.openRouterVoice,
-            format: 'wav',
+            format: 'pcm16',
           },
           messages: [
             {
               role: 'system',
-              content: `You are SONIXX voice talent "${voiceInfo.name}" (${voiceInfo.persona}). Speak the user's exact words aloud in ${languageInfo.name} with ${pauseStrength} pauses and natural human warmth. Do not add commentary or extra phrases; only perform the exact provided script.`,
+              content: `You are SONIXX ${voiceInfo.gender} voice talent "${voiceInfo.name}" (${voiceInfo.persona}). Speak the user's exact words aloud as a ${voiceInfo.gender} speaker in ${languageInfo.name} with ${pauseStrength} pauses and natural human warmth. Do not add commentary or extra phrases; only perform the exact provided script.`,
             },
             {
               role: 'user',
@@ -519,14 +644,13 @@ async function startServer(): Promise<void> {
           ],
         });
 
-        const audioPayload = audioAttempt.data?.choices?.[0]?.message?.audio;
-        if (audioAttempt.ok && audioPayload?.data && typeof audioPayload.data === 'string') {
+        if (audioAttempt.ok && audioAttempt.audioBase64) {
           res.json({
             ok: true,
             mode: 'openrouter-audio',
-            audioBase64: audioPayload.data,
+            audioBase64: audioAttempt.audioBase64,
             audioFormat: 'wav',
-            transcript: audioPayload.transcript || text,
+            transcript: audioAttempt.transcript || text,
             voiceId: voiceKey,
             language: languageKey,
             bcp47: languageInfo.bcp47,
@@ -658,7 +782,7 @@ async function startServer(): Promise<void> {
         `You are an expert multilingual speech translator and localization writer for ${targetInfo.name}.`,
         `Translate the user's text into natural, spoken ${targetInfo.name} in a ${tone} tone so it sounds authentic when read aloud by a native speaker.`,
         'Respond strictly with valid JSON only, matching:',
-        '{"detectedLanguage":"English","translatedText":"...","transliteration":"Latin pronunciation guide if non-Latin script, otherwise empty string","spokenReadyText":"version optimized with natural spoken flow","culturalNote":"1 concise sentence explaining tone/idiom adaptation"}',
+        '{"detectedLanguage":"English","translatedText":"...","transliteration":"Required Latin phonetic reading whenever target language uses non-Latin script (Hindi, Japanese, Korean, Arabic, Mandarin, Tamil, Telugu, Bengali), empty string only for Latin scripts","spokenReadyText":"version optimized with natural spoken flow","culturalNote":"1 concise sentence explaining tone/idiom adaptation"}',
       ].join(' ');
 
       const requestedModel = validateModelId(body?.model);

@@ -1,5 +1,14 @@
 export type StudioTab = 'tts' | 'translate' | 'rewrite' | 'voices' | 'history';
 
+export type AudioScope =
+  | 'tts'
+  | 'translate'
+  | 'rewrite'
+  | 'voices'
+  | 'controls'
+  | 'history'
+  | 'global';
+
 export type PageRoute =
   | 'home'
   | 'tts'

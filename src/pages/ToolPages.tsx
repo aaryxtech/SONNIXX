@@ -122,7 +122,7 @@ export function TextToSpeechPage({theme, onToggleTheme}: PageProps) {
                   </button>
                   <button
                     type="button"
-                    onClick={() => generateSpeech(ttsText)}
+                    onClick={() => generateSpeech(ttsText, selectedLanguage, selectedVoiceId, 'tts')}
                     disabled={ttsLoading || !ttsText.trim()}
                     className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full text-sm font-semibold bg-[#1B1A1F] dark:bg-[#6E41F7] text-white hover:opacity-90 disabled:opacity-50 transition-opacity whitespace-nowrap"
                   >
@@ -214,12 +214,17 @@ export function TextToSpeechPage({theme, onToggleTheme}: PageProps) {
                           : 'bg-white dark:bg-[#14111E] border-[#EAE1D6] dark:border-[#2C2442] text-[#454054] dark:text-purple-100/80 hover:border-[#C2AEFB]'
                       }`}
                     >
-                      <div className="flex items-center gap-2">
-                        <span
-                          className="w-2.5 h-2.5 rounded-full shrink-0"
-                          style={{backgroundColor: voice.avatarColor}}
-                        />
-                        <span className="text-sm font-bold truncate">{voice.name}</span>
+                      <div className="flex items-center justify-between gap-1.5">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span
+                            className="w-2.5 h-2.5 rounded-full shrink-0"
+                            style={{backgroundColor: voice.avatarColor}}
+                          />
+                          <span className="text-sm font-bold truncate">{voice.name}</span>
+                        </div>
+                        <span className="text-[10px] font-semibold text-[#6E41F7] dark:text-purple-300 shrink-0">
+                          {voice.genderHint === 'male' ? 'Male' : 'Female'}
+                        </span>
                       </div>
                       <p className="text-[11px] text-[#6A637A] dark:text-purple-200/70 truncate mt-0.5">
                         {voice.role}
@@ -232,14 +237,14 @@ export function TextToSpeechPage({theme, onToggleTheme}: PageProps) {
 
             <div className="pt-2 border-t border-[#EAE1D5] dark:border-[#2A223E] text-xs text-[#645E75] dark:text-purple-200/75 space-y-1">
               <div className="font-semibold text-[#282336] dark:text-purple-100">
-                Active: {activeVoice.name} · {activeLang.name}
+                Active: {activeVoice.name} ({activeVoice.genderHint === 'male' ? 'Male' : 'Female'}) · {activeLang.name}
               </div>
               <p>{activeVoice.tone}</p>
             </div>
           </div>
         </div>
 
-        <InlineAudioPlayerCard />
+        <InlineAudioPlayerCard scope="tts" />
       </main>
 
       <SiteFooter />
@@ -250,6 +255,7 @@ export function TextToSpeechPage({theme, onToggleTheme}: PageProps) {
 export function MultiLanguagePage({theme, onToggleTheme}: PageProps) {
   const {
     selectedVoiceId,
+    setSelectedVoiceId,
     controls,
     setSelectedLanguage,
     setTtsText,
@@ -349,18 +355,32 @@ export function MultiLanguagePage({theme, onToggleTheme}: PageProps) {
               <span className="text-xs font-bold text-[#6E41F7] dark:text-purple-300">
                 Source Text
               </span>
-              <select
-                aria-label="Speaking tone"
-                value={tone}
-                onChange={(e) => setTone(e.target.value as SpeakingStyle)}
-                className="rounded-lg border border-[#E4DBD0] dark:border-[#342B4B] bg-white dark:bg-[#14111E] px-2.5 py-1.5 text-xs font-medium"
-              >
-                {SPEAKING_STYLES.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    Tone: {s.label}
-                  </option>
-                ))}
-              </select>
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  aria-label="Voice persona"
+                  value={selectedVoiceId}
+                  onChange={(e) => setSelectedVoiceId(e.target.value)}
+                  className="rounded-lg border border-[#E4DBD0] dark:border-[#342B4B] bg-white dark:bg-[#14111E] px-2.5 py-1.5 text-xs font-medium"
+                >
+                  {VOICE_PERSONAS.map((v) => (
+                    <option key={v.id} value={v.id}>
+                      Voice: {v.name} ({v.genderHint === 'male' ? 'Male' : 'Female'})
+                    </option>
+                  ))}
+                </select>
+                <select
+                  aria-label="Speaking tone"
+                  value={tone}
+                  onChange={(e) => setTone(e.target.value as SpeakingStyle)}
+                  className="rounded-lg border border-[#E4DBD0] dark:border-[#342B4B] bg-white dark:bg-[#14111E] px-2.5 py-1.5 text-xs font-medium"
+                >
+                  {SPEAKING_STYLES.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      Tone: {s.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
 
             <textarea
@@ -479,6 +499,7 @@ export function MultiLanguagePage({theme, onToggleTheme}: PageProps) {
                       result.spokenReadyText || result.translatedText,
                       result.targetLanguage,
                       selectedVoiceId,
+                      'translate',
                     );
                   }}
                   className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-semibold bg-[#6E41F7] text-white hover:opacity-90 transition-opacity whitespace-nowrap"
@@ -502,7 +523,7 @@ export function MultiLanguagePage({theme, onToggleTheme}: PageProps) {
           </div>
         </div>
 
-        <InlineAudioPlayerCard />
+        <InlineAudioPlayerCard scope="translate" />
       </main>
 
       <SiteFooter />
@@ -514,6 +535,7 @@ export function ScriptWriterPage({theme, onToggleTheme}: PageProps) {
   const {
     selectedLanguage,
     selectedVoiceId,
+    setSelectedVoiceId,
     controls,
     setTtsText,
     generateSpeech,
@@ -601,28 +623,43 @@ export function ScriptWriterPage({theme, onToggleTheme}: PageProps) {
       <main className="flex-1 max-w-6xl w-full mx-auto px-6 py-10 space-y-6">
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <div className="rounded-[22px] bg-[#FDFBF7] dark:bg-[#171324] border border-[#EAE1D5] dark:border-[#2C2442] p-5 space-y-4 shadow-sm">
-            <div className="flex flex-wrap gap-1.5">
-              {(
-                [
-                  {id: 'rewrite', label: 'Rewrite Spoken'},
-                  {id: 'correct', label: 'Fix Grammar'},
-                  {id: 'summarize_speech', label: 'Shorten for Reel'},
-                  {id: 'expand_script', label: 'Expand Script'},
-                ] as const
-              ).map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setTask(item.id)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
-                    task === item.id
-                      ? 'bg-[#6E41F7] text-white'
-                      : 'bg-[#EFE8DD] dark:bg-[#241E36] text-[#3B364A] dark:text-purple-100 hover:bg-[#E7DDF9]'
-                  }`}
-                >
-                  {item.label}
-                </button>
-              ))}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap gap-1.5">
+                {(
+                  [
+                    {id: 'rewrite', label: 'Rewrite Spoken'},
+                    {id: 'correct', label: 'Fix Grammar'},
+                    {id: 'summarize_speech', label: 'Shorten for Reel'},
+                    {id: 'expand_script', label: 'Expand Script'},
+                  ] as const
+                ).map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setTask(item.id)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+                      task === item.id
+                        ? 'bg-[#6E41F7] text-white'
+                        : 'bg-[#EFE8DD] dark:bg-[#241E36] text-[#3B364A] dark:text-purple-100 hover:bg-[#E7DDF9]'
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+
+              <select
+                aria-label="Voice persona"
+                value={selectedVoiceId}
+                onChange={(e) => setSelectedVoiceId(e.target.value)}
+                className="rounded-lg border border-[#E4DBD0] dark:border-[#342B4B] bg-white dark:bg-[#14111E] px-2.5 py-1.5 text-xs font-medium"
+              >
+                {VOICE_PERSONAS.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    Voice: {v.name} ({v.genderHint === 'male' ? 'Male' : 'Female'})
+                  </option>
+                ))}
+              </select>
             </div>
 
             <textarea
@@ -727,7 +764,9 @@ export function ScriptWriterPage({theme, onToggleTheme}: PageProps) {
               <div className="pt-4 mt-4 border-t border-[#EAE1D5] dark:border-[#2A223E] flex flex-wrap items-center gap-2.5">
                 <button
                   type="button"
-                  onClick={() => generateSpeech(result.rewrittenScript)}
+                  onClick={() =>
+                    generateSpeech(result.rewrittenScript, selectedLanguage, selectedVoiceId, 'rewrite')
+                  }
                   className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-semibold bg-[#6E41F7] text-white hover:opacity-90 transition-opacity whitespace-nowrap"
                 >
                   <Volume2 className="w-3.5 h-3.5" />
@@ -748,7 +787,7 @@ export function ScriptWriterPage({theme, onToggleTheme}: PageProps) {
           </div>
         </div>
 
-        <InlineAudioPlayerCard />
+        <InlineAudioPlayerCard scope="rewrite" />
       </main>
 
       <SiteFooter />
@@ -768,12 +807,16 @@ export function VoiceLibraryPage({theme, onToggleTheme}: PageProps) {
   } = useStudio();
 
   const [voiceFilterLang, setVoiceFilterLang] = useState('all');
+  const [voiceFilterGender, setVoiceFilterGender] = useState<'all' | 'female' | 'male'>('all');
   const [previewingId, setPreviewingId] = useState<string | null>(null);
 
   const filteredVoices = useMemo(() => {
-    if (voiceFilterLang === 'all') return VOICE_PERSONAS;
-    return VOICE_PERSONAS.filter((v) => v.languages.includes(voiceFilterLang));
-  }, [voiceFilterLang]);
+    return VOICE_PERSONAS.filter((v) => {
+      const langOk = voiceFilterLang === 'all' || v.languages.includes(voiceFilterLang);
+      const genderOk = voiceFilterGender === 'all' || v.genderHint === voiceFilterGender;
+      return langOk && genderOk;
+    });
+  }, [voiceFilterGender, voiceFilterLang]);
 
   const handlePreview = async (voiceId: string) => {
     const persona = VOICE_PERSONAS.find((v) => v.id === voiceId);
@@ -785,7 +828,7 @@ export function VoiceLibraryPage({theme, onToggleTheme}: PageProps) {
 
     setPreviewingId(persona.id);
     if (apiConfigured) {
-      await generateSpeech(persona.sampleLine, previewLang, persona.id);
+      await generateSpeech(persona.sampleLine, previewLang, persona.id, 'voices');
     } else {
       await loadAudioIntoPlayer(
         {
@@ -800,6 +843,7 @@ export function VoiceLibraryPage({theme, onToggleTheme}: PageProps) {
           createdAt: Date.now(),
         },
         true,
+        'voices',
       );
     }
     setPreviewingId(null);
@@ -821,19 +865,31 @@ export function VoiceLibraryPage({theme, onToggleTheme}: PageProps) {
           <p className="text-sm font-medium text-[#5A546B] dark:text-purple-200/75">
             Showing {filteredVoices.length} studio voice personas
           </p>
-          <select
-            aria-label="Filter voices by language"
-            value={voiceFilterLang}
-            onChange={(e) => setVoiceFilterLang(e.target.value)}
-            className="rounded-xl border border-[#E4DBD0] dark:border-[#342B4B] bg-[#FDFBF7] dark:bg-[#171324] px-3.5 py-2 text-xs font-semibold"
-          >
-            <option value="all">All Languages</option>
-            {SUPPORTED_LANGUAGES.map((l) => (
-              <option key={l.code} value={l.code}>
-                {l.name}
-              </option>
-            ))}
-          </select>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <select
+              aria-label="Filter voices by type"
+              value={voiceFilterGender}
+              onChange={(e) => setVoiceFilterGender(e.target.value as 'all' | 'female' | 'male')}
+              className="rounded-xl border border-[#E4DBD0] dark:border-[#342B4B] bg-[#FDFBF7] dark:bg-[#171324] px-3.5 py-2 text-xs font-semibold"
+            >
+              <option value="all">All Voice Types</option>
+              <option value="female">Female Voices</option>
+              <option value="male">Male Voices</option>
+            </select>
+            <select
+              aria-label="Filter voices by language"
+              value={voiceFilterLang}
+              onChange={(e) => setVoiceFilterLang(e.target.value)}
+              className="rounded-xl border border-[#E4DBD0] dark:border-[#342B4B] bg-[#FDFBF7] dark:bg-[#171324] px-3.5 py-2 text-xs font-semibold"
+            >
+              <option value="all">All Languages</option>
+              {SUPPORTED_LANGUAGES.map((l) => (
+                <option key={l.code} value={l.code}>
+                  {l.name}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
@@ -850,19 +906,24 @@ export function VoiceLibraryPage({theme, onToggleTheme}: PageProps) {
                 }`}
               >
                 <div className="space-y-3">
-                  <div className="flex items-center gap-3">
-                    <div
-                      className="w-10 h-10 rounded-xl flex items-center justify-center text-white font-display font-bold text-base shrink-0"
-                      style={{backgroundColor: voice.avatarColor}}
-                    >
-                      {voice.name[0]}
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div
+                        className="w-10 h-10 rounded-xl flex items-center justify-center text-white font-display font-bold text-base shrink-0"
+                        style={{backgroundColor: voice.avatarColor}}
+                      >
+                        {voice.name[0]}
+                      </div>
+                      <div className="min-w-0">
+                        <h3 className="font-bold text-base font-display truncate">{voice.name}</h3>
+                        <p className="text-xs text-[#686178] dark:text-purple-200/70 truncate">
+                          {voice.role}
+                        </p>
+                      </div>
                     </div>
-                    <div>
-                      <h3 className="font-bold text-base font-display">{voice.name}</h3>
-                      <p className="text-xs text-[#686178] dark:text-purple-200/70">
-                        {voice.role}
-                      </p>
-                    </div>
+                    <span className="text-[11px] font-semibold text-[#6E41F7] dark:text-purple-300 shrink-0">
+                      {voice.genderHint === 'male' ? 'Male' : 'Female'}
+                    </span>
                   </div>
 
                   <p className="text-xs text-[#4C475C] dark:text-purple-100/80 leading-relaxed">
@@ -912,7 +973,7 @@ export function VoiceLibraryPage({theme, onToggleTheme}: PageProps) {
           })}
         </div>
 
-        <InlineAudioPlayerCard />
+        <InlineAudioPlayerCard scope="voices" />
       </main>
 
       <SiteFooter />

@@ -5,6 +5,7 @@ import {
   VOICE_PERSONAS,
 } from '../data/studioData';
 import type {
+  AudioScope,
   GeneratedAudioResult,
   HistoryItem,
   PageRoute,
@@ -54,6 +55,87 @@ function parseRouteFromHash(hash: string): PageRoute {
   return entry ? entry[0] : 'home';
 }
 
+function buildSmoothPlayableSegments(
+  rawSegments: SpeechSegment[] | undefined,
+  fallbackText: string,
+  pauseStrength: SpeechControls['pauseStrength'],
+): SpeechSegment[] {
+  const fullText = (
+    fallbackText.trim() ||
+    (rawSegments ? rawSegments.map((s) => s.text.trim()).filter(Boolean).join(' ') : '')
+  )
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (!fullText) {
+    return [{text: '', pauseAfterMs: 0, emphasis: 'normal'}];
+  }
+
+  // Only pause gently when user explicitly chooses dramatic pacing; otherwise let native speech prosody flow continuously
+  const betweenChunkPause = pauseStrength === 'dramatic' ? 180 : 0;
+
+  // Split ONLY at sentence boundaries (never commas/semicolons so speech never stutters mid-sentence)
+  const sentences = fullText
+    .split(/(?<=[.!?।。！？])\s+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  // Merge shorter sentences into fluid ~180-char blocks so speech synthesis speaks continuously without stopping/starting
+  const MAX_CHUNK_CHARS = 185;
+  const grouped: string[] = [];
+  let current = '';
+
+  for (const sentence of sentences) {
+    if (sentence.length > MAX_CHUNK_CHARS) {
+      if (current) {
+        grouped.push(current);
+        current = '';
+      }
+      // Split overly long single sentences only at natural clause/space boundaries near ~170 chars
+      let remaining = sentence;
+      while (remaining.length > MAX_CHUNK_CHARS) {
+        const slice = remaining.slice(0, MAX_CHUNK_CHARS);
+        let splitAt = Math.max(
+          slice.lastIndexOf(', '),
+          slice.lastIndexOf('; '),
+          slice.lastIndexOf(' — '),
+        );
+        if (splitAt < 70) {
+          splitAt = slice.lastIndexOf(' ');
+        }
+        if (splitAt < 40) {
+          splitAt = MAX_CHUNK_CHARS;
+        } else {
+          splitAt += 1;
+        }
+        grouped.push(remaining.slice(0, splitAt).trim());
+        remaining = remaining.slice(splitAt).trim();
+      }
+      if (remaining) {
+        current = remaining;
+      }
+    } else if (!current) {
+      current = sentence;
+    } else if (current.length + 1 + sentence.length <= MAX_CHUNK_CHARS) {
+      current = `${current} ${sentence}`;
+    } else {
+      grouped.push(current);
+      current = sentence;
+    }
+  }
+  if (current) {
+    grouped.push(current);
+  }
+
+  return grouped.map((text, idx) => ({
+    text,
+    pauseAfterMs: idx === grouped.length - 1 ? 0 : betweenChunkPause,
+    emphasis: 'normal',
+  }));
+}
+
+const IDLE_PEAKS = Array.from({length: 48}, (_, i) => 0.22 + 0.14 * Math.sin(i * 0.5));
+
 interface StudioContextValue {
   route: PageRoute;
   navigate: (nextRoute: PageRoute) => void;
@@ -74,18 +156,28 @@ interface StudioContextValue {
   deleteHistoryItem: (id: string) => void;
   clearAllHistory: () => void;
   activeAudio: GeneratedAudioResult | null;
-  waveformPeaks: number[];
-  isPlaying: boolean;
-  currentTime: number;
-  duration: number;
-  exportNotice: string | null;
+  getAudioForScope: (scope: AudioScope) => GeneratedAudioResult | null;
+  getWaveformForScope: (scope: AudioScope) => number[];
+  isScopePlaying: (scope: AudioScope) => boolean;
+  getScopeTime: (scope: AudioScope) => {currentTime: number; duration: number};
+  getExportNotice: (scope: AudioScope) => string | null;
   exportingFormat: 'wav' | 'mp3' | null;
-  generateSpeech: (textToSpeak: string, langCode?: string, voiceId?: string) => Promise<void>;
-  loadAudioIntoPlayer: (result: GeneratedAudioResult, autoPlay?: boolean) => Promise<void>;
-  togglePlayPause: () => Promise<void>;
-  seekAudio: (fraction: number) => void;
+  generateSpeech: (
+    textToSpeak: string,
+    langCode?: string,
+    voiceId?: string,
+    scope?: AudioScope,
+  ) => Promise<void>;
+  loadAudioIntoPlayer: (
+    result: GeneratedAudioResult,
+    autoPlay?: boolean,
+    scope?: AudioScope,
+  ) => Promise<void>;
+  togglePlayPause: (scope?: AudioScope) => Promise<void>;
+  seekAudio: (fraction: number, scope?: AudioScope) => void;
+  clearScopeAudio: (scope: AudioScope) => void;
   stopAllPlayback: () => void;
-  exportAudio: (format: 'wav' | 'mp3') => Promise<void>;
+  exportAudio: (format: 'wav' | 'mp3', scope?: AudioScope) => Promise<void>;
 }
 
 const StudioContext = createContext<StudioContextValue | null>(null);
@@ -105,39 +197,72 @@ export function StudioProvider({children}: {children: React.ReactNode}) {
 
   const [history, setHistory] = useState<HistoryItem[]>(() => loadHistory());
 
-  const [activeAudio, setActiveAudio] = useState<GeneratedAudioResult | null>(null);
-  const [waveformPeaks, setWaveformPeaks] = useState<number[]>(() =>
-    computeSyntheticPeaks(QUICK_SAMPLE_PROMPTS[0].text, 48),
-  );
+  // Scoped player state so each tool page has its own independent player state
+  const [audioByScope, setAudioByScope] = useState<Partial<Record<AudioScope, GeneratedAudioResult>>>({});
+  const [peaksByScope, setPeaksByScope] = useState<Partial<Record<AudioScope, number[]>>>({});
+  const [timeByScope, setTimeByScope] = useState<
+    Partial<Record<AudioScope, {currentTime: number; duration: number}>>
+  >({});
+  const [exportNoticeByScope, setExportNoticeByScope] = useState<
+    Partial<Record<AudioScope, string | null>>
+  >({});
+
+  const [playingScope, setPlayingScope] = useState<AudioScope | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
-  const [currentTime, setCurrentTime] = useState(0);
-  const [duration, setDuration] = useState(0);
-  const [exportNotice, setExportNotice] = useState<string | null>(null);
   const [exportingFormat, setExportingFormat] = useState<'wav' | 'mp3' | null>(null);
 
   const htmlAudioRef = useRef<HTMLAudioElement | null>(null);
-  const decodedBufferRef = useRef<AudioBuffer | null>(null);
-  const objectUrlRef = useRef<string | null>(null);
+  const decodedBufferByScopeRef = useRef<Partial<Record<AudioScope, AudioBuffer>>>({});
+  const objectUrlByScopeRef = useRef<Partial<Record<AudioScope, string>>>({});
   const prosodyTimerRef = useRef<number | null>(null);
+  const prosodyPauseTimerRef = useRef<number | null>(null);
   const prosodyCancelledRef = useRef<boolean>(false);
+  const activeRunIdRef = useRef<number>(0);
+  const prevSpeedRef = useRef<number>(controls.speed);
 
-  const navigate = useCallback((nextRoute: PageRoute) => {
-    const targetHash = ROUTE_HASH_MAP[nextRoute];
-    if (window.location.hash !== targetHash) {
-      window.location.hash = targetHash;
+  const stopAllPlayback = useCallback(() => {
+    activeRunIdRef.current += 1;
+    prosodyCancelledRef.current = true;
+    if (prosodyTimerRef.current) {
+      window.clearInterval(prosodyTimerRef.current);
+      prosodyTimerRef.current = null;
     }
-    setRoute(nextRoute);
-    window.scrollTo({top: 0, behavior: 'smooth'});
+    if (prosodyPauseTimerRef.current) {
+      window.clearTimeout(prosodyPauseTimerRef.current);
+      prosodyPauseTimerRef.current = null;
+    }
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+    if (htmlAudioRef.current) {
+      htmlAudioRef.current.pause();
+    }
+    setIsPlaying(false);
+    setPlayingScope(null);
   }, []);
+
+  const navigate = useCallback(
+    (nextRoute: PageRoute) => {
+      stopAllPlayback();
+      const targetHash = ROUTE_HASH_MAP[nextRoute];
+      if (window.location.hash !== targetHash) {
+        window.location.hash = targetHash;
+      }
+      setRoute(nextRoute);
+      window.scrollTo({top: 0, behavior: 'smooth'});
+    },
+    [stopAllPlayback],
+  );
 
   useEffect(() => {
     const onHashChange = () => {
+      stopAllPlayback();
       setRoute(parseRouteFromHash(window.location.hash));
       window.scrollTo({top: 0, behavior: 'auto'});
     };
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
-  }, []);
+  }, [stopAllPlayback]);
 
   useEffect(() => {
     let active = true;
@@ -150,8 +275,22 @@ export function StudioProvider({children}: {children: React.ReactNode}) {
       })
       .catch(() => {});
 
+    // Warm up browser speech synthesis voice list and subscribe to async loading
+    let removeVoicesListener: (() => void) | null = null;
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.getVoices();
+      const handleVoicesChanged = () => {
+        window.speechSynthesis.getVoices();
+      };
+      window.speechSynthesis.addEventListener('voiceschanged', handleVoicesChanged);
+      removeVoicesListener = () => {
+        window.speechSynthesis.removeEventListener('voiceschanged', handleVoicesChanged);
+      };
+    }
+
     return () => {
       active = false;
+      removeVoicesListener?.();
     };
   }, []);
 
@@ -160,29 +299,76 @@ export function StudioProvider({children}: {children: React.ReactNode}) {
     if (htmlAudioRef.current) {
       htmlAudioRef.current.playbackRate = controls.speed;
     }
-  }, [controls]);
 
-  const stopAllPlayback = useCallback(() => {
-    prosodyCancelledRef.current = true;
-    if (prosodyTimerRef.current) {
-      window.clearInterval(prosodyTimerRef.current);
-      prosodyTimerRef.current = null;
+    const speedChanged = Math.abs(prevSpeedRef.current - controls.speed) > 0.001;
+    prevSpeedRef.current = controls.speed;
+
+    // Recalculate duration of idle prosody scopes when user changes speed
+    setTimeByScope((prev) => {
+      let changed = false;
+      const next = {...prev};
+      (Object.keys(audioByScope) as AudioScope[]).forEach((sc) => {
+        const audio = audioByScope[sc];
+        if (!audio || audio.mode === 'openrouter-audio') return;
+        if (isPlaying && playingScope === sc) return;
+        const voiceMeta = VOICE_PERSONAS.find((v) => v.id === audio.voiceId) || VOICE_PERSONAS[0];
+        const segs = buildSmoothPlayableSegments(audio.segments, audio.text, controls.pauseStrength);
+        const newDur = estimateSegmentsDurationSec(
+          segs,
+          controls.speed * voiceMeta.defaultRate,
+          audio.bcp47,
+        );
+        const prevEntry = prev[sc];
+        if (!prevEntry || Math.abs(prevEntry.duration - newDur) > 0.05) {
+          const ratio =
+            prevEntry && prevEntry.duration > 0 ? prevEntry.currentTime / prevEntry.duration : 0;
+          next[sc] = {
+            currentTime: Math.min(newDur, ratio * newDur),
+            duration: newDur,
+          };
+          changed = true;
+        }
+      });
+      return changed ? next : prev;
+    });
+
+    if (speedChanged && isPlaying && playingScope) {
+      const active = audioByScope[playingScope];
+      const t = timeByScope[playingScope];
+      if (active && active.mode !== 'openrouter-audio' && t && t.duration > 0) {
+        const ratio = Math.min(1, t.currentTime / t.duration);
+        const voiceMeta = VOICE_PERSONAS.find((v) => v.id === active.voiceId) || VOICE_PERSONAS[0];
+        const segs = buildSmoothPlayableSegments(
+          active.segments,
+          active.text,
+          controls.pauseStrength,
+        );
+        const newEst = estimateSegmentsDurationSec(
+          segs,
+          controls.speed * voiceMeta.defaultRate,
+          active.bcp47,
+        );
+        playProsodySegments(
+          playingScope,
+          active.segments,
+          active.text,
+          active.bcp47,
+          active.voiceId,
+          controls.speed,
+          controls.pitch,
+          ratio * newEst,
+        );
+      }
     }
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-    }
-    if (htmlAudioRef.current) {
-      htmlAudioRef.current.pause();
-    }
-    setIsPlaying(false);
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [controls]);
 
   useEffect(() => {
     return () => {
       stopAllPlayback();
-      if (objectUrlRef.current) {
-        URL.revokeObjectURL(objectUrlRef.current);
-      }
+      Object.values(objectUrlByScopeRef.current).forEach((url) => {
+        if (url) URL.revokeObjectURL(url);
+      });
     };
   }, [stopAllPlayback]);
 
@@ -199,9 +385,22 @@ export function StudioProvider({children}: {children: React.ReactNode}) {
     setHistory([]);
   }, []);
 
+  const updateScopeTime = useCallback(
+    (scope: AudioScope, currentTime: number, duration: number) => {
+      setTimeByScope((prev) => ({
+        ...prev,
+        [scope]: {currentTime, duration},
+        global: {currentTime, duration},
+      }));
+    },
+    [],
+  );
+
   const playProsodySegments = useCallback(
     (
-      segments: SpeechSegment[],
+      scope: AudioScope,
+      rawSegments: SpeechSegment[] | undefined,
+      fallbackText: string,
       bcp47: string,
       voiceId: string,
       speedVal: number,
@@ -210,124 +409,203 @@ export function StudioProvider({children}: {children: React.ReactNode}) {
     ) => {
       stopAllPlayback();
       if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
-        setTtsError('Browser speech playback is not supported in this browser.');
+        setExportNoticeByScope((prev) => ({
+          ...prev,
+          [scope]: 'Browser speech playback is unavailable in this browser.',
+        }));
         return;
       }
 
+      const runId = ++activeRunIdRef.current;
       prosodyCancelledRef.current = false;
+      const segments = buildSmoothPlayableSegments(
+        rawSegments,
+        fallbackText,
+        controls.pauseStrength,
+      );
       const voiceMeta = VOICE_PERSONAS.find((v) => v.id === voiceId) || VOICE_PERSONAS[0];
-      const browserVoice = pickBrowserVoice(bcp47, voiceMeta.genderHint);
-      const totalEstimated = estimateSegmentsDurationSec(segments, speedVal);
-      setDuration(totalEstimated);
-      setCurrentTime(Math.min(startOffsetSec, totalEstimated));
+      const {voice: browserVoice, matchedGender} = pickBrowserVoice(
+        bcp47,
+        voiceMeta.genderHint,
+        voiceId,
+      );
+      const effectiveRate = Math.max(0.5, Math.min(2.0, speedVal * voiceMeta.defaultRate));
+      const initialEstimated = estimateSegmentsDurationSec(segments, effectiveRate, bcp47);
+
+      const safeStart = Math.max(0, Math.min(initialEstimated, startOffsetSec));
+      updateScopeTime(scope, safeStart, initialEstimated);
+      setPlayingScope(scope);
       setIsPlaying(true);
 
-      const startIndex =
-        startOffsetSec <= 0.2 || segments.length <= 1
-          ? 0
-          : Math.min(
-              segments.length - 1,
-              Math.floor((startOffsetSec / Math.max(1, totalEstimated)) * segments.length),
-            );
-
-      const startedAt = Date.now() - startOffsetSec * 1000;
-      prosodyTimerRef.current = window.setInterval(() => {
-        const elapsed = (Date.now() - startedAt) / 1000;
-        setCurrentTime(Math.min(totalEstimated, elapsed));
-      }, 150);
-
-      let idx = startIndex;
-      const speakNext = () => {
-        if (prosodyCancelledRef.current || idx >= segments.length) {
-          if (!prosodyCancelledRef.current) {
-            setIsPlaying(false);
-            setCurrentTime(totalEstimated);
+      const totalChars = Math.max(
+        1,
+        segments.reduce((sum, seg) => sum + seg.text.length, 0),
+      );
+      let startIndex = 0;
+      if (safeStart > 0.15 && segments.length > 1) {
+        const targetChar = (safeStart / Math.max(0.5, initialEstimated)) * totalChars;
+        let accum = 0;
+        for (let i = 0; i < segments.length; i++) {
+          accum += segments[i].text.length;
+          if (accum >= targetChar) {
+            startIndex = i;
+            break;
           }
-          if (prosodyTimerRef.current) {
-            window.clearInterval(prosodyTimerRef.current);
-            prosodyTimerRef.current = null;
-          }
-          return;
         }
+      }
 
-        const seg = segments[idx];
+      const startedAt = Date.now() - safeStart * 1000;
+      let liveDuration = initialEstimated;
+
+      prosodyTimerRef.current = window.setInterval(() => {
+        if (activeRunIdRef.current !== runId || prosodyCancelledRef.current) return;
+        const elapsed = (Date.now() - startedAt) / 1000;
+        if (elapsed > liveDuration - 0.15) {
+          liveDuration = Math.round((elapsed + 0.4) * 10) / 10;
+        }
+        updateScopeTime(scope, elapsed, liveDuration);
+      }, 100);
+
+      const genderPitchBaseline = matchedGender
+        ? voiceMeta.defaultPitch
+        : voiceMeta.genderHint === 'male'
+          ? Math.min(0.76, voiceMeta.defaultPitch * 0.84)
+          : Math.max(1.18, voiceMeta.defaultPitch * 1.12);
+
+      const createUtterance = (seg: SpeechSegment) => {
         const utterance = new SpeechSynthesisUtterance(seg.text);
-        utterance.lang = bcp47;
+        utterance.lang = browserVoice?.lang || bcp47;
         if (browserVoice) utterance.voice = browserVoice;
-        const emphasisBoost = seg.emphasis === 'strong' ? 0.06 : 0;
-        utterance.rate = Math.max(0.5, Math.min(2.0, speedVal * voiceMeta.defaultRate));
+        const emphasisBoost = seg.emphasis === 'strong' ? 0.05 : 0;
+        utterance.rate = effectiveRate;
         utterance.pitch = Math.max(
           0.5,
-          Math.min(1.5, pitchVal * voiceMeta.defaultPitch + emphasisBoost),
+          Math.min(1.5, pitchVal * genderPitchBaseline + emphasisBoost),
         );
-
-        utterance.onend = () => {
-          if (prosodyCancelledRef.current) return;
-          idx += 1;
-          const pauseMultiplier =
-            controls.pauseStrength === 'dramatic'
-              ? 1.35
-              : controls.pauseStrength === 'subtle'
-                ? 0.55
-                : 1.0;
-          const pauseMs = Math.round(seg.pauseAfterMs * pauseMultiplier);
-          window.setTimeout(speakNext, pauseMs);
-        };
-
-        utterance.onerror = () => {
-          if (prosodyCancelledRef.current) return;
-          idx += 1;
-          speakNext();
-        };
-
-        window.speechSynthesis.speak(utterance);
+        return utterance;
       };
 
-      speakNext();
+      const finishPlayback = () => {
+        if (activeRunIdRef.current !== runId || prosodyCancelledRef.current) return;
+        if (prosodyTimerRef.current) {
+          window.clearInterval(prosodyTimerRef.current);
+          prosodyTimerRef.current = null;
+        }
+        const finalElapsed = Math.max(
+          1.0,
+          Math.round(((Date.now() - startedAt) / 1000) * 10) / 10,
+        );
+        setIsPlaying(false);
+        setPlayingScope(null);
+        updateScopeTime(scope, finalElapsed, finalElapsed);
+      };
+
+      const queueSlice = segments.slice(startIndex);
+      if (queueSlice.length === 0) {
+        finishPlayback();
+        return;
+      }
+
+      if (controls.pauseStrength !== 'dramatic') {
+        // Queue chunks natively back-to-back into Web Speech queue for zero-gap fluent speech
+        queueSlice.forEach((seg, qIdx) => {
+          const utterance = createUtterance(seg);
+          const isLast = qIdx === queueSlice.length - 1;
+          if (isLast) {
+            utterance.onend = finishPlayback;
+            utterance.onerror = finishPlayback;
+          } else {
+            utterance.onerror = () => {
+              // Keep progressing cleanly if a single chunk errors
+            };
+          }
+          window.speechSynthesis.speak(utterance);
+        });
+      } else {
+        // Dramatic pacing: brief explicit breath strictly between sentence groups
+        let idx = 0;
+        const speakNext = () => {
+          if (activeRunIdRef.current !== runId || prosodyCancelledRef.current) return;
+          if (idx >= queueSlice.length) {
+            finishPlayback();
+            return;
+          }
+          const seg = queueSlice[idx];
+          const utterance = createUtterance(seg);
+          const advance = () => {
+            if (activeRunIdRef.current !== runId || prosodyCancelledRef.current) return;
+            idx += 1;
+            if (idx >= queueSlice.length) {
+              finishPlayback();
+              return;
+            }
+            prosodyPauseTimerRef.current = window.setTimeout(speakNext, seg.pauseAfterMs || 160);
+          };
+          utterance.onend = advance;
+          utterance.onerror = advance;
+          window.speechSynthesis.speak(utterance);
+        };
+        speakNext();
+      }
     },
-    [controls.pauseStrength, stopAllPlayback],
+    [controls.pauseStrength, stopAllPlayback, updateScopeTime],
   );
 
   const loadAudioIntoPlayer = useCallback(
-    async (result: GeneratedAudioResult, autoPlay = true) => {
+    async (result: GeneratedAudioResult, autoPlay = true, scope: AudioScope = 'global') => {
       stopAllPlayback();
-      setExportNotice(null);
-      setActiveAudio(result);
-      setCurrentTime(0);
+      setExportNoticeByScope((prev) => ({...prev, [scope]: null, global: null}));
 
-      if (objectUrlRef.current) {
-        URL.revokeObjectURL(objectUrlRef.current);
-        objectUrlRef.current = null;
+      setAudioByScope((prev) => ({
+        ...prev,
+        [scope]: result,
+        global: result,
+      }));
+
+      const prevUrl = objectUrlByScopeRef.current[scope];
+      if (prevUrl) {
+        delete objectUrlByScopeRef.current[scope];
+        const stillReferenced = Object.values(objectUrlByScopeRef.current).includes(prevUrl);
+        if (!stillReferenced) {
+          URL.revokeObjectURL(prevUrl);
+        }
       }
-      decodedBufferRef.current = null;
+      delete decodedBufferByScopeRef.current[scope];
 
       if (result.mode === 'openrouter-audio' && result.audioBase64) {
         try {
           const decoded = await decodeBase64Audio(result.audioBase64);
-          decodedBufferRef.current = decoded.buffer;
-          objectUrlRef.current = decoded.blobUrl;
-          setWaveformPeaks(decoded.peaks);
-          setDuration(decoded.buffer.duration);
+          decodedBufferByScopeRef.current[scope] = decoded.buffer;
+          decodedBufferByScopeRef.current.global = decoded.buffer;
+          objectUrlByScopeRef.current[scope] = decoded.blobUrl;
+          objectUrlByScopeRef.current.global = decoded.blobUrl;
+
+          setPeaksByScope((prev) => ({
+            ...prev,
+            [scope]: decoded.peaks,
+            global: decoded.peaks,
+          }));
+          updateScopeTime(scope, 0, decoded.buffer.duration);
 
           const audioEl = new Audio(decoded.blobUrl);
           audioEl.playbackRate = result.controls.speed;
           htmlAudioRef.current = audioEl;
 
           audioEl.ontimeupdate = () => {
-            setCurrentTime(audioEl.currentTime);
+            updateScopeTime(scope, audioEl.currentTime, audioEl.duration || decoded.buffer.duration);
           };
           audioEl.onended = () => {
             setIsPlaying(false);
-          };
-          audioEl.onloadedmetadata = () => {
-            if (Number.isFinite(audioEl.duration)) {
-              setDuration(audioEl.duration);
-            }
+            setPlayingScope(null);
           };
 
           if (autoPlay) {
-            await audioEl.play().catch(() => {});
+            setPlayingScope(scope);
             setIsPlaying(true);
+            await audioEl.play().catch(() => {
+              setIsPlaying(false);
+              setPlayingScope(null);
+            });
           }
           return;
         } catch {
@@ -335,18 +613,32 @@ export function StudioProvider({children}: {children: React.ReactNode}) {
         }
       }
 
-      const fallbackSegments: SpeechSegment[] =
-        result.segments && result.segments.length > 0
-          ? result.segments
-          : [{text: result.text, pauseAfterMs: 360, emphasis: 'normal'}];
+      const voiceMeta =
+        VOICE_PERSONAS.find((v) => v.id === result.voiceId) || VOICE_PERSONAS[0];
+      const segments = buildSmoothPlayableSegments(
+        result.segments,
+        result.text,
+        result.controls.pauseStrength,
+      );
+      const peaks = computeSyntheticPeaks(result.text, 48);
+      const estDuration = estimateSegmentsDurationSec(
+        segments,
+        result.controls.speed * voiceMeta.defaultRate,
+        result.bcp47,
+      );
 
-      setWaveformPeaks(computeSyntheticPeaks(result.text, 48));
-      const estDuration = estimateSegmentsDurationSec(fallbackSegments, result.controls.speed);
-      setDuration(estDuration);
+      setPeaksByScope((prev) => ({
+        ...prev,
+        [scope]: peaks,
+        global: peaks,
+      }));
+      updateScopeTime(scope, 0, estDuration);
 
       if (autoPlay) {
         playProsodySegments(
-          fallbackSegments,
+          scope,
+          segments,
+          result.text,
           result.bcp47,
           result.voiceId,
           result.controls.speed,
@@ -355,87 +647,166 @@ export function StudioProvider({children}: {children: React.ReactNode}) {
         );
       }
     },
-    [playProsodySegments, stopAllPlayback],
+    [playProsodySegments, stopAllPlayback, updateScopeTime],
   );
 
-  const togglePlayPause = useCallback(async () => {
-    if (!activeAudio) return;
+  const togglePlayPause = useCallback(
+    async (scope: AudioScope = 'global') => {
+      const targetAudio = audioByScope[scope];
+      if (!targetAudio) return;
 
-    if (activeAudio.mode === 'openrouter-audio' && htmlAudioRef.current) {
-      if (isPlaying) {
-        htmlAudioRef.current.pause();
-        setIsPlaying(false);
-      } else {
-        if (htmlAudioRef.current.currentTime >= htmlAudioRef.current.duration - 0.08) {
-          htmlAudioRef.current.currentTime = 0;
+      const currentlyPlayingThisScope = isPlaying && playingScope === scope;
+      const scopeTime = timeByScope[scope] || {currentTime: 0, duration: 0};
+
+      if (targetAudio.mode === 'openrouter-audio' && decodedBufferByScopeRef.current[scope]) {
+        if (currentlyPlayingThisScope && htmlAudioRef.current) {
+          htmlAudioRef.current.pause();
+          setIsPlaying(false);
+          setPlayingScope(null);
+          return;
         }
-        htmlAudioRef.current.playbackRate = controls.speed;
-        await htmlAudioRef.current.play().catch(() => {});
-        setIsPlaying(true);
-      }
-      return;
-    }
 
-    if (isPlaying) {
-      stopAllPlayback();
-    } else {
-      const segments: SpeechSegment[] =
-        activeAudio.segments && activeAudio.segments.length > 0
-          ? activeAudio.segments
-          : [{text: activeAudio.text, pauseAfterMs: 360, emphasis: 'normal'}];
-      const restartOffset = currentTime >= duration - 0.4 ? 0 : currentTime;
-      playProsodySegments(
-        segments,
-        activeAudio.bcp47,
-        activeAudio.voiceId,
-        controls.speed,
-        controls.pitch,
-        restartOffset,
-      );
-    }
-  }, [
-    activeAudio,
-    controls.pitch,
-    controls.speed,
-    currentTime,
-    duration,
-    isPlaying,
-    playProsodySegments,
-    stopAllPlayback,
-  ]);
+        stopAllPlayback();
+        const url = objectUrlByScopeRef.current[scope];
+        if (url) {
+          const audioEl = new Audio(url);
+          audioEl.playbackRate = controls.speed;
+          const totalDur = decodedBufferByScopeRef.current[scope]!.duration;
+          const resumeAt =
+            scopeTime.currentTime >= totalDur - 0.15 ? 0 : scopeTime.currentTime;
+          audioEl.currentTime = resumeAt;
+          htmlAudioRef.current = audioEl;
+
+          audioEl.ontimeupdate = () => {
+            updateScopeTime(scope, audioEl.currentTime, audioEl.duration || totalDur);
+          };
+          audioEl.onended = () => {
+            setIsPlaying(false);
+            setPlayingScope(null);
+          };
+
+          setPlayingScope(scope);
+          setIsPlaying(true);
+          await audioEl.play().catch(() => {
+            setIsPlaying(false);
+            setPlayingScope(null);
+          });
+          return;
+        }
+      }
+
+      if (currentlyPlayingThisScope) {
+        stopAllPlayback();
+      } else {
+        const restartOffset =
+          scopeTime.currentTime >= Math.max(0.5, scopeTime.duration - 0.35)
+            ? 0
+            : scopeTime.currentTime;
+        playProsodySegments(
+          scope,
+          targetAudio.segments,
+          targetAudio.text,
+          targetAudio.bcp47,
+          targetAudio.voiceId,
+          controls.speed,
+          controls.pitch,
+          restartOffset,
+        );
+      }
+    },
+    [
+      audioByScope,
+      controls.pitch,
+      controls.speed,
+      isPlaying,
+      playProsodySegments,
+      playingScope,
+      stopAllPlayback,
+      timeByScope,
+      updateScopeTime,
+    ],
+  );
 
   const seekAudio = useCallback(
-    (fraction: number) => {
-      if (!activeAudio || duration <= 0) return;
-      const clamped = Math.max(0, Math.min(1, fraction));
-      const targetSec = clamped * duration;
-      setCurrentTime(targetSec);
+    (fraction: number, scope: AudioScope = 'global') => {
+      const targetAudio = audioByScope[scope];
+      const scopeTime = timeByScope[scope];
+      if (!targetAudio || !scopeTime || scopeTime.duration <= 0) return;
 
-      if (activeAudio.mode === 'openrouter-audio' && htmlAudioRef.current) {
+      const clamped = Math.max(0, Math.min(1, fraction));
+      const targetSec = clamped * scopeTime.duration;
+      updateScopeTime(scope, targetSec, scopeTime.duration);
+
+      if (
+        targetAudio.mode === 'openrouter-audio' &&
+        htmlAudioRef.current &&
+        playingScope === scope
+      ) {
         htmlAudioRef.current.currentTime = targetSec;
         return;
       }
 
-      const segments: SpeechSegment[] =
-        activeAudio.segments && activeAudio.segments.length > 0
-          ? activeAudio.segments
-          : [{text: activeAudio.text, pauseAfterMs: 360, emphasis: 'normal'}];
-      if (isPlaying) {
+      if (isPlaying && playingScope === scope) {
         playProsodySegments(
-          segments,
-          activeAudio.bcp47,
-          activeAudio.voiceId,
+          scope,
+          targetAudio.segments,
+          targetAudio.text,
+          targetAudio.bcp47,
+          targetAudio.voiceId,
           controls.speed,
           controls.pitch,
           targetSec,
         );
       }
     },
-    [activeAudio, controls.pitch, controls.speed, duration, isPlaying, playProsodySegments],
+    [
+      audioByScope,
+      controls.pitch,
+      controls.speed,
+      isPlaying,
+      playProsodySegments,
+      playingScope,
+      timeByScope,
+      updateScopeTime,
+    ],
+  );
+
+  const clearScopeAudio = useCallback(
+    (scope: AudioScope) => {
+      if (playingScope === scope) {
+        stopAllPlayback();
+      }
+      setAudioByScope((prev) => {
+        const next = {...prev};
+        delete next[scope];
+        return next;
+      });
+      setPeaksByScope((prev) => {
+        const next = {...prev};
+        delete next[scope];
+        return next;
+      });
+      setTimeByScope((prev) => {
+        const next = {...prev};
+        delete next[scope];
+        return next;
+      });
+      setExportNoticeByScope((prev) => {
+        const next = {...prev};
+        delete next[scope];
+        return next;
+      });
+    },
+    [playingScope, stopAllPlayback],
   );
 
   const generateSpeech = useCallback(
-    async (textToSpeak: string, langCode = selectedLanguage, voiceId = selectedVoiceId) => {
+    async (
+      textToSpeak: string,
+      langCode = selectedLanguage,
+      voiceId = selectedVoiceId,
+      scope: AudioScope = 'tts',
+    ) => {
       const clean = textToSpeak.trim();
       if (!clean) {
         setTtsError('Enter some text first to generate speech.');
@@ -443,7 +814,7 @@ export function StudioProvider({children}: {children: React.ReactNode}) {
       }
       setTtsError(null);
       setTtsLoading(true);
-      setExportNotice(null);
+      setExportNoticeByScope((prev) => ({...prev, [scope]: null}));
 
       try {
         const res = await fetch('/api/studio/tts', {
@@ -452,7 +823,7 @@ export function StudioProvider({children}: {children: React.ReactNode}) {
             'Content-Type': 'application/json',
             'X-Requested-With': 'sonixx-studio',
           },
-            body: JSON.stringify({
+          body: JSON.stringify({
             text: clean,
             language: langCode,
             voiceId,
@@ -471,7 +842,9 @@ export function StudioProvider({children}: {children: React.ReactNode}) {
           SUPPORTED_LANGUAGES.find((l) => l.code === langCode) || SUPPORTED_LANGUAGES[0];
         const id = `tts_${Date.now()}`;
         const spoken = data.transcript || data.spokenText || clean;
-        setTtsTranscript(spoken);
+        if (scope === 'tts') {
+          setTtsTranscript(spoken);
+        }
 
         const generated: GeneratedAudioResult = {
           id,
@@ -487,7 +860,7 @@ export function StudioProvider({children}: {children: React.ReactNode}) {
           createdAt: Date.now(),
         };
 
-        await loadAudioIntoPlayer(generated, true);
+        await loadAudioIntoPlayer(generated, true, scope);
 
         pushHistoryItem({
           id,
@@ -505,56 +878,89 @@ export function StudioProvider({children}: {children: React.ReactNode}) {
           createdAt: generated.createdAt,
         });
       } catch (err) {
-        setTtsError(err instanceof Error ? err.message : 'Speech generation failed.');
+        const msg = err instanceof Error ? err.message : 'Speech generation failed.';
+        if (scope === 'tts') {
+          setTtsError(msg);
+        }
+        setExportNoticeByScope((prev) => ({...prev, [scope]: msg}));
       } finally {
         setTtsLoading(false);
       }
     },
-    [
-      controls,
-      loadAudioIntoPlayer,
-      pushHistoryItem,
-      selectedLanguage,
-      selectedVoiceId,
-    ],
+    [controls, loadAudioIntoPlayer, pushHistoryItem, selectedLanguage, selectedVoiceId],
   );
 
   const exportAudio = useCallback(
-    async (format: 'wav' | 'mp3') => {
-      if (!activeAudio) {
-        setExportNotice('Generate speech first before exporting audio.');
+    async (format: 'wav' | 'mp3', scope: AudioScope = 'global') => {
+      const targetAudio = audioByScope[scope];
+      if (!targetAudio) {
+        setExportNoticeByScope((prev) => ({
+          ...prev,
+          [scope]: 'Generate speech in this tool first before exporting.',
+        }));
         return;
       }
-      if (activeAudio.mode !== 'openrouter-audio' || !decodedBufferRef.current) {
-        const blob = new Blob([activeAudio.text], {type: 'text/plain;charset=utf-8'});
-        triggerBlobDownload(blob, `sonixx-script-${activeAudio.language}.txt`);
-        setExportNotice(
-          'Saved spoken script (.txt). High-definition WAV/MP3 audio export activates automatically when an OpenRouter audio-output model (such as openai/gpt-4o-audio-preview) returns raw audio.',
-        );
+
+      const buf = decodedBufferByScopeRef.current[scope];
+      if (targetAudio.mode !== 'openrouter-audio' || !buf) {
+        const blob = new Blob([targetAudio.text], {type: 'text/plain;charset=utf-8'});
+        triggerBlobDownload(blob, `sonixx-script-${targetAudio.language}.txt`);
+        setExportNoticeByScope((prev) => ({
+          ...prev,
+          [scope]:
+            'Saved spoken script (.txt). Neural WAV/MP3 audio export activates automatically when your OpenRouter key has access to openai/gpt-4o-audio-preview.',
+        }));
         return;
       }
 
       setExportingFormat(format);
-      setExportNotice(null);
+      setExportNoticeByScope((prev) => ({...prev, [scope]: null}));
       try {
-        const processedBuffer = await renderAdjustedBuffer(
-          decodedBufferRef.current,
-          controls.speed,
-          controls.pitch,
-        );
+        const processedBuffer = await renderAdjustedBuffer(buf, controls.speed, controls.pitch);
         const blob =
           format === 'wav'
             ? encodeAudioBufferToWav(processedBuffer)
             : encodeAudioBufferToMp3(processedBuffer);
-        triggerBlobDownload(blob, `sonixx-${activeAudio.voiceId}-${activeAudio.language}.${format}`);
-        setExportNotice(`Exported ${format.toUpperCase()} audio successfully.`);
+        triggerBlobDownload(blob, `sonixx-${targetAudio.voiceId}-${targetAudio.language}.${format}`);
+        setExportNoticeByScope((prev) => ({
+          ...prev,
+          [scope]: `Exported ${format.toUpperCase()} audio successfully.`,
+        }));
       } catch {
-        setExportNotice(`Unable to encode ${format.toUpperCase()} in this browser.`);
+        setExportNoticeByScope((prev) => ({
+          ...prev,
+          [scope]: `Unable to encode ${format.toUpperCase()} in this browser.`,
+        }));
       } finally {
         setExportingFormat(null);
       }
     },
-    [activeAudio, controls.pitch, controls.speed],
+    [audioByScope, controls.pitch, controls.speed],
+  );
+
+  const getAudioForScope = useCallback(
+    (scope: AudioScope) => audioByScope[scope] || null,
+    [audioByScope],
+  );
+
+  const getWaveformForScope = useCallback(
+    (scope: AudioScope) => peaksByScope[scope] || IDLE_PEAKS,
+    [peaksByScope],
+  );
+
+  const isScopePlaying = useCallback(
+    (scope: AudioScope) => isPlaying && playingScope === scope,
+    [isPlaying, playingScope],
+  );
+
+  const getScopeTime = useCallback(
+    (scope: AudioScope) => timeByScope[scope] || {currentTime: 0, duration: 0},
+    [timeByScope],
+  );
+
+  const getExportNotice = useCallback(
+    (scope: AudioScope) => exportNoticeByScope[scope] || null,
+    [exportNoticeByScope],
   );
 
   const value = useMemo<StudioContextValue>(
@@ -577,17 +983,18 @@ export function StudioProvider({children}: {children: React.ReactNode}) {
       pushHistoryItem,
       deleteHistoryItem,
       clearAllHistory,
-      activeAudio,
-      waveformPeaks,
-      isPlaying,
-      currentTime,
-      duration,
-      exportNotice,
+      activeAudio: audioByScope.global || null,
+      getAudioForScope,
+      getWaveformForScope,
+      isScopePlaying,
+      getScopeTime,
+      getExportNotice,
       exportingFormat,
       generateSpeech,
       loadAudioIntoPlayer,
       togglePlayPause,
       seekAudio,
+      clearScopeAudio,
       stopAllPlayback,
       exportAudio,
     }),
@@ -606,17 +1013,18 @@ export function StudioProvider({children}: {children: React.ReactNode}) {
       pushHistoryItem,
       deleteHistoryItem,
       clearAllHistory,
-      activeAudio,
-      waveformPeaks,
-      isPlaying,
-      currentTime,
-      duration,
-      exportNotice,
+      audioByScope.global,
+      getAudioForScope,
+      getWaveformForScope,
+      isScopePlaying,
+      getScopeTime,
+      getExportNotice,
       exportingFormat,
       generateSpeech,
       loadAudioIntoPlayer,
       togglePlayPause,
       seekAudio,
+      clearScopeAudio,
       stopAllPlayback,
       exportAudio,
     ],

@@ -29,7 +29,15 @@ interface PageProps {
 }
 
 export function SpeechControlsPage({theme, onToggleTheme}: PageProps) {
-  const {controls, setControls, generateSpeech, ttsLoading} = useStudio();
+  const {
+    controls,
+    setControls,
+    selectedLanguage,
+    selectedVoiceId,
+    setSelectedVoiceId,
+    generateSpeech,
+    ttsLoading,
+  } = useStudio();
   const [testPhrase, setTestPhrase] = useState(
     'Adjusting speed, pitch, and natural pauses lets every sentence breathe like a human conversation.',
   );
@@ -118,7 +126,7 @@ export function SpeechControlsPage({theme, onToggleTheme}: PageProps) {
 
               <div className="space-y-2">
                 <span className="block text-sm font-semibold">Natural Pause Pacing</span>
-                <div className="grid grid-cols-3 gap-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   {(
                     [
                       {id: 'subtle', label: 'Subtle', desc: 'Crisp short breaths'},
@@ -152,7 +160,21 @@ export function SpeechControlsPage({theme, onToggleTheme}: PageProps) {
 
           <div className="lg:col-span-5 rounded-[22px] bg-[#FDFBF7] dark:bg-[#171324] border border-[#EAE1D5] dark:border-[#2C2442] p-6 space-y-4 shadow-sm flex flex-col justify-between">
             <div className="space-y-3">
-              <h2 className="font-display font-bold text-lg">Live Calibration Test</h2>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-display font-bold text-lg">Live Calibration Test</h2>
+                <select
+                  aria-label="Test voice persona"
+                  value={selectedVoiceId}
+                  onChange={(e) => setSelectedVoiceId(e.target.value)}
+                  className="rounded-lg border border-[#E4DBD0] dark:border-[#342B4B] bg-white dark:bg-[#14111E] px-2.5 py-1.5 text-xs font-medium"
+                >
+                  {VOICE_PERSONAS.map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {v.name} ({v.genderHint === 'male' ? 'Male' : 'Female'})
+                    </option>
+                  ))}
+                </select>
+              </div>
               <p className="text-xs text-[#645E75] dark:text-purple-200/75">
                 Hear your current Speed, Pitch, and Pause settings right away.
               </p>
@@ -166,7 +188,7 @@ export function SpeechControlsPage({theme, onToggleTheme}: PageProps) {
 
             <button
               type="button"
-              onClick={() => generateSpeech(testPhrase)}
+              onClick={() => generateSpeech(testPhrase, selectedLanguage, selectedVoiceId, 'controls')}
               disabled={ttsLoading || !testPhrase.trim()}
               className="w-full inline-flex items-center justify-center gap-2 py-3 rounded-full text-sm font-semibold bg-[#1B1A1F] dark:bg-[#6E41F7] text-white hover:opacity-90 disabled:opacity-50 transition-opacity"
             >
@@ -180,7 +202,7 @@ export function SpeechControlsPage({theme, onToggleTheme}: PageProps) {
           </div>
         </div>
 
-        <InlineAudioPlayerCard />
+        <InlineAudioPlayerCard scope="controls" />
       </main>
 
       <SiteFooter />
@@ -190,11 +212,10 @@ export function SpeechControlsPage({theme, onToggleTheme}: PageProps) {
 
 export function AudioPlayerPage({theme, onToggleTheme}: PageProps) {
   const {
-    activeAudio,
-    waveformPeaks,
-    isPlaying,
-    currentTime,
-    duration,
+    getAudioForScope,
+    getWaveformForScope,
+    isScopePlaying,
+    getScopeTime,
     controls,
     setControls,
     history,
@@ -204,6 +225,10 @@ export function AudioPlayerPage({theme, onToggleTheme}: PageProps) {
     navigate,
   } = useStudio();
 
+  const activeAudio = getAudioForScope('global');
+  const waveformPeaks = getWaveformForScope('global');
+  const isPlaying = isScopePlaying('global');
+  const {currentTime, duration} = getScopeTime('global');
   const progressRatio = duration > 0 ? Math.min(1, currentTime / duration) : 0;
   const activeVoice =
     VOICE_PERSONAS.find((v) => v.id === activeAudio?.voiceId) || VOICE_PERSONAS[0];
@@ -228,7 +253,9 @@ export function AudioPlayerPage({theme, onToggleTheme}: PageProps) {
               </div>
               <div>
                 <h2 className="font-display font-bold text-lg">
-                  {activeAudio ? `${activeVoice.name} · ${activeAudio.language.toUpperCase()}` : 'Studio Waveform Deck'}
+                  {activeAudio
+                    ? `${activeVoice.name} (${activeVoice.genderHint === 'male' ? 'Male' : 'Female'}) · ${activeAudio.language.toUpperCase()}`
+                    : 'Studio Waveform Deck'}
                 </h2>
                 <p className="text-xs text-[#605970] dark:text-purple-200/75">
                   {activeAudio
@@ -271,7 +298,7 @@ export function AudioPlayerPage({theme, onToggleTheme}: PageProps) {
               aria-valuenow={Math.round(currentTime)}
               onClick={(e) => {
                 const rect = e.currentTarget.getBoundingClientRect();
-                seekAudio((e.clientX - rect.left) / Math.max(1, rect.width));
+                seekAudio((e.clientX - rect.left) / Math.max(1, rect.width), 'global');
               }}
             >
               {waveformPeaks.map((peak, idx) => {
@@ -293,7 +320,7 @@ export function AudioPlayerPage({theme, onToggleTheme}: PageProps) {
               <div className="flex items-center gap-3">
                 <button
                   type="button"
-                  onClick={togglePlayPause}
+                  onClick={() => togglePlayPause('global')}
                   disabled={!activeAudio}
                   className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-[#6E41F7] text-white text-sm font-semibold hover:opacity-90 disabled:opacity-40 transition-opacity"
                 >
@@ -302,7 +329,7 @@ export function AudioPlayerPage({theme, onToggleTheme}: PageProps) {
                 </button>
                 <button
                   type="button"
-                  onClick={() => seekAudio(0)}
+                  onClick={() => seekAudio(0, 'global')}
                   disabled={!activeAudio}
                   className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full border border-[#E2D6F5] dark:border-[#342B4B] bg-white dark:bg-[#1E1930] text-xs font-semibold disabled:opacity-40"
                 >
@@ -370,6 +397,7 @@ export function AudioPlayerPage({theme, onToggleTheme}: PageProps) {
                         createdAt: item.createdAt,
                       },
                       true,
+                      'global',
                     )
                   }
                   className="text-left p-4 rounded-xl bg-white dark:bg-[#14111E] border border-[#EAE1D5] dark:border-[#2C2442] hover:border-[#6E41F7] transition-colors flex items-center justify-between gap-3"
@@ -395,14 +423,17 @@ export function AudioPlayerPage({theme, onToggleTheme}: PageProps) {
 
 export function AudioExportPage({theme, onToggleTheme}: PageProps) {
   const {
-    activeAudio,
+    getAudioForScope,
     exportAudio,
     exportingFormat,
-    exportNotice,
+    getExportNotice,
     history,
     loadAudioIntoPlayer,
     navigate,
   } = useStudio();
+
+  const activeAudio = getAudioForScope('global');
+  const exportNotice = getExportNotice('global');
 
   return (
     <div className="min-h-screen flex flex-col bg-[#FAF6F0] dark:bg-[#0E0C15] text-[#18171C] dark:text-[#F4F1FA]">
@@ -427,7 +458,7 @@ export function AudioExportPage({theme, onToggleTheme}: PageProps) {
             </p>
             <button
               type="button"
-              onClick={() => exportAudio('wav')}
+              onClick={() => exportAudio('wav', 'global')}
               disabled={!activeAudio || exportingFormat !== null}
               className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full text-sm font-semibold border border-[#E2DAD0] dark:border-[#342B4B] bg-white dark:bg-[#231C3A] hover:border-[#6E41F7] disabled:opacity-45 transition-colors"
             >
@@ -446,7 +477,7 @@ export function AudioExportPage({theme, onToggleTheme}: PageProps) {
             </p>
             <button
               type="button"
-              onClick={() => exportAudio('mp3')}
+              onClick={() => exportAudio('mp3', 'global')}
               disabled={!activeAudio || exportingFormat !== null}
               className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full text-sm font-semibold bg-[#1B1A1F] dark:bg-[#6E41F7] text-white hover:opacity-90 disabled:opacity-45 transition-opacity"
             >
@@ -462,7 +493,7 @@ export function AudioExportPage({theme, onToggleTheme}: PageProps) {
           </div>
         )}
 
-        <InlineAudioPlayerCard />
+        <InlineAudioPlayerCard scope="global" />
 
         {history.length > 0 && (
           <div className="rounded-[22px] bg-[#FDFBF7] dark:bg-[#171324] border border-[#EAE1D5] dark:border-[#2C2442] p-6 space-y-3 shadow-sm">
@@ -508,6 +539,7 @@ export function AudioExportPage({theme, onToggleTheme}: PageProps) {
                           createdAt: item.createdAt,
                         },
                         false,
+                        'global',
                       )
                     }
                     className="px-3.5 py-1.5 rounded-full text-xs font-semibold bg-[#EFE8DD] dark:bg-[#241E36] hover:bg-[#E3D8FB] whitespace-nowrap shrink-0"
@@ -637,7 +669,7 @@ export function HistoryPage({theme, onToggleTheme}: PageProps) {
                     </p>
                   </div>
 
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
                     <button
                       type="button"
                       onClick={() =>
@@ -658,6 +690,7 @@ export function HistoryPage({theme, onToggleTheme}: PageProps) {
                             createdAt: item.createdAt,
                           },
                           true,
+                          'history',
                         )
                       }
                       className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-semibold bg-[#6E41F7] text-white hover:opacity-90 whitespace-nowrap"
@@ -692,7 +725,7 @@ export function HistoryPage({theme, onToggleTheme}: PageProps) {
           </div>
         )}
 
-        <InlineAudioPlayerCard />
+        <InlineAudioPlayerCard scope="history" />
       </main>
 
       <SiteFooter />
