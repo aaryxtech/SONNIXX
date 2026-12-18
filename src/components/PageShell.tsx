@@ -417,7 +417,7 @@ export function InlineAudioPlayerCard({scope = 'global'}: {scope?: AudioScope}) 
       </div>
 
       {scopedAudio && (
-        <div className="rounded-xl bg-white/70 dark:bg-[#14111E]/75 border border-[#E5DAF6] dark:border-[#2E2547] px-3.5 py-2.5 text-xs text-[#3D374E] dark:text-purple-100/85 line-clamp-2">
+        <div className="w-full rounded-xl bg-white/70 dark:bg-[#14111E]/75 border border-[#E5DAF6] dark:border-[#2E2547] px-3.5 py-2.5 text-xs sm:text-[13px] leading-relaxed text-[#3D374E] dark:text-purple-100/85 whitespace-pre-wrap break-words max-h-60 sm:max-h-72 overflow-y-auto">
           {scopedAudio.text}
         </div>
       )}
