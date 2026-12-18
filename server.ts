@@ -165,10 +165,13 @@ async function runSingleEdgeTts(
   let timer: ReturnType<typeof setTimeout> | null = null;
   try {
     const pitchHz = Math.round((pitch - 1.0) * 45);
-    const pitchOpt = `${pitchHz >= 0 ? '+' : ''}${pitchHz}Hz`;
+    const prosodyOpt =
+      pitchHz !== 0 ? {pitch: `${pitchHz > 0 ? '+' : ''}${pitchHz}Hz`} : undefined;
     const synthesisPromise = (async (): Promise<Buffer> => {
       await tts.setMetadata(voiceShortName, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
-      const {audioStream} = tts.toStream(safeText, {pitch: pitchOpt});
+      const {audioStream} = prosodyOpt
+        ? tts.toStream(safeText, prosodyOpt)
+        : tts.toStream(safeText);
       const chunks: Buffer[] = [];
       for await (const chunk of audioStream) {
         chunks.push(Buffer.from(chunk));
@@ -206,7 +209,9 @@ async function synthesizeNeuralAudioMp3(
     .trim()
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
 
   if (!safeText) return {ok: false};
 
@@ -325,7 +330,7 @@ function parseJsonSafe(text: string): Record<string, unknown> | null {
 }
 
 const rateLimitWindowMs = 60_000;
-const rateLimitMax = 35;
+const rateLimitMax = 120;
 const rateBuckets = new Map<string, number[]>();
 
 function rateLimitMiddleware(req: Request, res: Response, next: NextFunction) {

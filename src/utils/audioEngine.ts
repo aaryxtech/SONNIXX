@@ -57,8 +57,8 @@ export function getSharedAudioContext(): AudioContext | null {
 
 export function createSilentWavBlobUrl(): string {
   if (cachedSilentWavUrl) return cachedSilentWavUrl;
-  const sampleRate = 8000;
-  const numSamples = 400; // 50ms of pure silence
+  const sampleRate = 44100;
+  const numSamples = 2205; // 50ms of standard 44.1kHz 16-bit mono silence
   const dataSize = numSamples * 2;
   const buf = new ArrayBuffer(44 + dataSize);
   const view = new DataView(buf);

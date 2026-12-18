@@ -264,45 +264,51 @@ export function StudioProvider({children}: {children: React.ReactNode}) {
     return htmlAudioRef.current;
   }, []);
 
-  const unlockMobileAudio = useCallback(() => {
-    // 1. Synchronously unlock & resume shared Web AudioContext inside user gesture
-    const ctx = getSharedAudioContext();
-    if (ctx) {
-      if (ctx.state === 'suspended') {
-        ctx.resume().catch(() => {});
+  const unlockMobileAudio = useCallback(
+    (unlockElement = true) => {
+      // 1. Synchronously unlock & resume shared Web AudioContext inside user gesture
+      const ctx = getSharedAudioContext();
+      if (ctx) {
+        if (ctx.state !== 'running') {
+          ctx.resume().catch(() => {});
+        }
+        try {
+          const silentBuf = ctx.createBuffer(1, 1, 22050);
+          const src = ctx.createBufferSource();
+          src.buffer = silentBuf;
+          src.connect(ctx.destination);
+          src.start(0);
+        } catch {
+          // Ignore if context cannot start yet
+        }
       }
-      try {
-        const silentBuf = ctx.createBuffer(1, 1, 22050);
-        const src = ctx.createBufferSource();
-        src.buffer = silentBuf;
-        src.connect(ctx.destination);
-        src.start(0);
-      } catch {
-        // Ignore if context cannot start yet
-      }
-    }
 
-    // 2. Synchronously unlock persistent HTMLAudioElement inside user gesture for iOS Safari / Android Chrome
-    const audioEl = getOrCreateAudioElement();
-    if (audioEl && !audioUnlockedRef.current) {
-      audioEl.ontimeupdate = null;
-      audioEl.onended = null;
-      audioEl.onerror = null;
-      audioEl.muted = false;
-      audioEl.volume = 1;
-      audioEl.src = createSilentWavBlobUrl();
-      const playPromise = audioEl.play();
-      if (playPromise && typeof playPromise.then === 'function') {
-        playPromise
-          .then(() => {
+      // 2. Refresh HTMLAudioElement gesture unlock when awaiting async generation
+      if (unlockElement) {
+        const audioEl = getOrCreateAudioElement();
+        if (audioEl) {
+          audioEl.ontimeupdate = null;
+          audioEl.onended = null;
+          audioEl.onerror = null;
+          audioEl.onloadedmetadata = null;
+          audioEl.muted = false;
+          audioEl.volume = 1;
+          audioEl.src = createSilentWavBlobUrl();
+          const playPromise = audioEl.play();
+          if (playPromise && typeof playPromise.then === 'function') {
+            playPromise
+              .then(() => {
+                audioUnlockedRef.current = true;
+              })
+              .catch(() => {});
+          } else {
             audioUnlockedRef.current = true;
-          })
-          .catch(() => {});
-      } else {
-        audioUnlockedRef.current = true;
+          }
+        }
       }
-    }
-  }, [getOrCreateAudioElement]);
+    },
+    [getOrCreateAudioElement],
+  );
 
   const stopAllPlayback = useCallback(() => {
     activeRunIdRef.current += 1;
@@ -663,7 +669,7 @@ export function StudioProvider({children}: {children: React.ReactNode}) {
       const ctx = getSharedAudioContext();
       if (!ctx) return false;
       try {
-        if (ctx.state === 'suspended') {
+        if (ctx.state !== 'running') {
           await ctx.resume();
         }
         if (ctx.state !== 'running') {
@@ -720,7 +726,7 @@ export function StudioProvider({children}: {children: React.ReactNode}) {
     async (result: GeneratedAudioResult, autoPlay = true, scope: AudioScope = 'global') => {
       stopAllPlayback();
       if (autoPlay) {
-        unlockMobileAudio();
+        unlockMobileAudio(false);
       }
       setExportNoticeByScope((prev) => ({...prev, [scope]: null, global: null}));
 
@@ -785,7 +791,6 @@ export function StudioProvider({children}: {children: React.ReactNode}) {
           audioEl.volume = 1;
           audioEl.defaultPlaybackRate = result.controls.speed;
           audioEl.playbackRate = result.controls.speed;
-          audioEl.load();
 
           audioEl.onloadedmetadata = () => {
             if (activeRunIdRef.current !== runId) return;
@@ -806,6 +811,15 @@ export function StudioProvider({children}: {children: React.ReactNode}) {
             if (activeRunIdRef.current !== runId) return;
             setIsPlaying(false);
             setPlayingScope(null);
+          };
+          audioEl.onerror = () => {
+            if (activeRunIdRef.current !== runId) return;
+            setIsPlaying(false);
+            setPlayingScope(null);
+            setExportNoticeByScope((prev) => ({
+              ...prev,
+              [scope]: 'Audio playback interrupted — tap Play to retry.',
+            }));
           };
 
           if (autoPlay) {
@@ -904,7 +918,7 @@ export function StudioProvider({children}: {children: React.ReactNode}) {
         return;
       }
 
-      unlockMobileAudio();
+      unlockMobileAudio(false);
       setExportNoticeByScope((prev) => ({...prev, [scope]: null}));
 
       if (targetAudio.mode === 'openrouter-audio' && targetAudio.audioBase64) {
@@ -935,10 +949,10 @@ export function StudioProvider({children}: {children: React.ReactNode}) {
           const runId = ++activeRunIdRef.current;
           if (audioEl.src !== url) {
             audioEl.src = url;
-            audioEl.load();
           }
           audioEl.muted = false;
           audioEl.volume = 1;
+          audioEl.defaultPlaybackRate = controls.speed;
           audioEl.playbackRate = controls.speed;
           try {
             audioEl.currentTime = resumeAt;
@@ -964,6 +978,15 @@ export function StudioProvider({children}: {children: React.ReactNode}) {
             if (activeRunIdRef.current !== runId) return;
             setIsPlaying(false);
             setPlayingScope(null);
+          };
+          audioEl.onerror = () => {
+            if (activeRunIdRef.current !== runId) return;
+            setIsPlaying(false);
+            setPlayingScope(null);
+            setExportNoticeByScope((prev) => ({
+              ...prev,
+              [scope]: 'Tap Play again to start audio on this device.',
+            }));
           };
 
           setPlayingScope(scope);
@@ -1438,7 +1461,24 @@ export function StudioProvider({children}: {children: React.ReactNode}) {
     ],
   );
 
-  return <StudioContext.Provider value={value}>{children}</StudioContext.Provider>;
+  return (
+    <StudioContext.Provider value={value}>
+      {children}
+      <audio
+        ref={htmlAudioRef}
+        playsInline
+        preload="auto"
+        aria-hidden="true"
+        style={{
+          position: 'fixed',
+          width: 1,
+          height: 1,
+          opacity: 0,
+          pointerEvents: 'none',
+        }}
+      />
+    </StudioContext.Provider>
+  );
 }
 
 export function useStudio(): StudioContextValue {

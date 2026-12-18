@@ -5,6 +5,7 @@ import {
   Globe,
   Languages,
   Loader2,
+  Pause,
   PenLine,
   Play,
   Volume2,
@@ -43,10 +44,17 @@ export function TextToSpeechPage({theme, onToggleTheme}: PageProps) {
     selectedVoiceId,
     setSelectedVoiceId,
     generateSpeech,
+    getAudioForScope,
+    isScopePlaying,
+    togglePlayPause,
+    getExportNotice,
     navigate,
   } = useStudio();
   const [copied, setCopied] = useState(false);
   const [autoConvert, setAutoConvert] = useState(true);
+  const ttsScopedAudio = getAudioForScope('tts');
+  const ttsPlaying = isScopePlaying('tts');
+  const ttsNotice = getExportNotice('tts');
 
   const availableVoices = useMemo(
     () => getVoicesForLanguage(selectedLanguage),
@@ -164,23 +172,44 @@ export function TextToSpeechPage({theme, onToggleTheme}: PageProps) {
             )}
 
             {ttsTranscript && (
-              <div className="rounded-[22px] bg-[#F4EEFB] dark:bg-[#1E1930] border border-[#E5D8FA] dark:border-[#32294D] p-5 space-y-2">
-                <div className="flex items-center justify-between">
+              <div className="rounded-[22px] bg-[#F4EEFB] dark:bg-[#1E1930] border border-[#E5D8FA] dark:border-[#32294D] p-5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs font-bold text-[#663BF4] dark:text-purple-300">
                     Prepared Spoken Delivery
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => handleCopy(ttsTranscript)}
-                    className="inline-flex items-center gap-1 text-xs font-medium text-[#5A536C] dark:text-purple-200 hover:text-[#18171C] dark:hover:text-white"
-                  >
-                    {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                    <span>{copied ? 'Copied' : 'Copy'}</span>
-                  </button>
+                  <div className="flex items-center gap-2">
+                    {ttsScopedAudio && (
+                      <button
+                        type="button"
+                        onClick={() => togglePlayPause('tts')}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold bg-[#6E41F7] text-white hover:opacity-90 transition-opacity"
+                      >
+                        {ttsPlaying ? (
+                          <Pause className="w-3.5 h-3.5" />
+                        ) : (
+                          <Play className="w-3.5 h-3.5" />
+                        )}
+                        <span>{ttsPlaying ? 'Pause' : 'Play Voice'}</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => handleCopy(ttsTranscript)}
+                      className="inline-flex items-center gap-1 text-xs font-medium text-[#5A536C] dark:text-purple-200 hover:text-[#18171C] dark:hover:text-white"
+                    >
+                      {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                      <span>{copied ? 'Copied' : 'Copy'}</span>
+                    </button>
+                  </div>
                 </div>
-                <p className="text-sm leading-relaxed text-[#2C273B] dark:text-purple-100/90">
+                <p className="text-sm leading-relaxed text-[#2C273B] dark:text-purple-100/90 whitespace-pre-wrap break-words">
                   {ttsTranscript}
                 </p>
+                {ttsNotice && (
+                  <p className="text-xs font-semibold text-[#5934C9] dark:text-purple-300">
+                    {ttsNotice}
+                  </p>
+                )}
               </div>
             )}
           </div>
