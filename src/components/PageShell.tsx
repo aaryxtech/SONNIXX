@@ -15,8 +15,8 @@ import {findVoicePersona} from '../data/studioData';
 import {useStudio} from '../context/StudioContext';
 import type {AudioScope, PageRoute} from '../types/studio';
 import {
+  AudioWaveAccent,
   PeekingPixelCat,
-  PixelSparkle,
   SonixxLogoMark,
 } from './PixelArt';
 
@@ -294,7 +294,7 @@ export function SubpageHero({
               {subtitle}
             </p>
           </div>
-          <PixelSparkle className="w-7 h-7 hidden sm:block shrink-0" color="#6E41F7" />
+          <AudioWaveAccent className="w-8 h-7 hidden sm:block shrink-0" color="#6E41F7" />
         </div>
 
         {/* In-flow Page Switcher Tabs across all Tools & Features */}

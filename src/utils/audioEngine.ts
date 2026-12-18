@@ -40,25 +40,72 @@ export function computeSyntheticPeaks(text: string, barCount = 48): number[] {
   });
 }
 
+let sharedAudioContext: AudioContext | null = null;
+let cachedSilentWavUrl: string | null = null;
+
+export function getSharedAudioContext(): AudioContext | null {
+  if (typeof window === 'undefined') return null;
+  const AudioCtx =
+    window.AudioContext ||
+    (window as unknown as {webkitAudioContext?: typeof AudioContext}).webkitAudioContext;
+  if (!AudioCtx) return null;
+  if (!sharedAudioContext || sharedAudioContext.state === 'closed') {
+    sharedAudioContext = new AudioCtx();
+  }
+  return sharedAudioContext;
+}
+
+export function createSilentWavBlobUrl(): string {
+  if (cachedSilentWavUrl) return cachedSilentWavUrl;
+  const sampleRate = 8000;
+  const numSamples = 400; // 50ms of pure silence
+  const dataSize = numSamples * 2;
+  const buf = new ArrayBuffer(44 + dataSize);
+  const view = new DataView(buf);
+  const writeStr = (offset: number, s: string) => {
+    for (let i = 0; i < s.length; i++) view.setUint8(offset + i, s.charCodeAt(i));
+  };
+  writeStr(0, 'RIFF');
+  view.setUint32(4, 36 + dataSize, true);
+  writeStr(8, 'WAVE');
+  writeStr(12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  writeStr(36, 'data');
+  view.setUint32(40, dataSize, true);
+  cachedSilentWavUrl = URL.createObjectURL(new Blob([buf], {type: 'audio/wav'}));
+  return cachedSilentWavUrl;
+}
+
+export function createAudioBlobUrl(
+  audioBase64: string,
+  audioFormat: 'wav' | 'mp3' = 'mp3',
+): string {
+  const bytes = base64ToUint8Array(audioBase64);
+  const mimeType = audioFormat === 'wav' ? 'audio/wav' : 'audio/mpeg';
+  const blob = new Blob([bytes.slice().buffer], {type: mimeType});
+  return URL.createObjectURL(blob);
+}
+
 export async function decodeBase64Audio(
   audioBase64: string,
   audioFormat: 'wav' | 'mp3' = 'mp3',
+  existingBlobUrl?: string,
 ): Promise<{buffer: AudioBuffer; peaks: number[]; blobUrl: string}> {
   const bytes = base64ToUint8Array(audioBase64);
-  const copyBuffer = bytes.slice().buffer;
-  const mimeType = audioFormat === 'wav' ? 'audio/wav' : 'audio/mpeg';
-  const blob = new Blob([copyBuffer], {type: mimeType});
-  const blobUrl = URL.createObjectURL(blob);
-
-  const AudioCtx = window.AudioContext || (window as unknown as {webkitAudioContext: typeof AudioContext}).webkitAudioContext;
-  const ctx = new AudioCtx();
-  try {
-    const decoded = await ctx.decodeAudioData(bytes.slice().buffer);
-    const peaks = computeWaveformPeaks(decoded, 48);
-    return {buffer: decoded, peaks, blobUrl};
-  } finally {
-    await ctx.close().catch(() => {});
+  const blobUrl = existingBlobUrl || createAudioBlobUrl(audioBase64, audioFormat);
+  const ctx = getSharedAudioContext();
+  if (!ctx) {
+    throw new Error('Web Audio API unavailable');
   }
+  const decoded = await ctx.decodeAudioData(bytes.slice().buffer);
+  const peaks = computeWaveformPeaks(decoded, 48);
+  return {buffer: decoded, peaks, blobUrl};
 }
 
 function floatTo16BitPcm(input: Float32Array): Int16Array {

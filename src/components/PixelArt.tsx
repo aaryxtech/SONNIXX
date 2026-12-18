@@ -35,20 +35,20 @@ export function SonixxLogoMark({className = 'w-8 h-8'}: {className?: string}) {
   );
 }
 
-export function PixelSparkle({
-  className = 'w-5 h-5',
+export function AudioWaveAccent({
+  className = 'w-6 h-5',
   color = '#6F44F7',
 }: {
   className?: string;
   color?: string;
 }) {
   return (
-    <svg viewBox="0 0 24 24" fill="none" className={className} shapeRendering="crispEdges" aria-hidden="true">
-      <rect x="11" y="2" width="2" height="20" fill={color} />
-      <rect x="2" y="11" width="20" height="2" fill={color} />
-      <rect x="9" y="6" width="6" height="12" fill={color} />
-      <rect x="6" y="9" width="12" height="6" fill={color} />
-      <rect x="10" y="10" width="4" height="4" fill="#A98BFF" />
+    <svg viewBox="0 0 28 24" fill="none" className={className} aria-hidden="true">
+      <rect x="2" y="9" width="3" height="6" rx="1.5" fill="#A98BFF" />
+      <rect x="7" y="5" width="3" height="14" rx="1.5" fill={color} />
+      <rect x="12" y="2" width="3" height="20" rx="1.5" fill={color} />
+      <rect x="17" y="6" width="3" height="12" rx="1.5" fill="#8C66FF" />
+      <rect x="22" y="9" width="3" height="6" rx="1.5" fill="#A98BFF" />
     </svg>
   );
 }
@@ -169,28 +169,23 @@ export function PixelHeadphones({className = 'w-full max-w-[390px]'}: {className
           <rect x="178" y="164" width="18" height="5" fill="#FFFFFF" />
         </g>
 
-        {/* Decorative 4-point pixel sparkles around headphones */}
+        {/* Decorative pixel equalizer bars around headphones */}
         <g shapeRendering="crispEdges">
-          {/* Top-right large sparkle */}
-          <rect x="320" y="32" width="3" height="22" fill="#6D41F7" />
-          <rect x="310" y="42" width="23" height="3" fill="#6D41F7" />
-          <rect x="317" y="38" width="9" height="11" fill="#6D41F7" />
-          <rect x="315" y="40" width="13" height="7" fill="#6D41F7" />
+          {/* Top-right sound bars */}
+          <rect x="308" y="42" width="4" height="12" fill="#8C66FF" />
+          <rect x="315" y="34" width="4" height="20" fill="#6D41F7" />
+          <rect x="322" y="40" width="4" height="14" fill="#A588FF" />
 
-          {/* Bottom-center sparkle */}
-          <rect x="188" y="218" width="2" height="14" fill="#6D41F7" />
-          <rect x="182" y="224" width="14" height="2" fill="#6D41F7" />
-          <rect x="186" y="222" width="6" height="6" fill="#8C66FF" />
+          {/* Bottom-center sound pulse */}
+          <rect x="180" y="224" width="3" height="8" fill="#8C66FF" />
+          <rect x="186" y="219" width="3" height="13" fill="#6D41F7" />
+          <rect x="192" y="223" width="3" height="9" fill="#A588FF" />
 
-          {/* Bottom-right large sparkle */}
-          <rect x="322" y="258" width="3" height="24" fill="#6D41F7" />
-          <rect x="311" y="269" width="25" height="3" fill="#6D41F7" />
-          <rect x="318" y="264" width="11" height="13" fill="#6D41F7" />
-          <rect x="316" y="266" width="15" height="9" fill="#6D41F7" />
-
-          {/* Small accent dot */}
-          <rect x="299" y="290" width="2" height="8" fill="#8E68FF" />
-          <rect x="296" y="293" width="8" height="2" fill="#8E68FF" />
+          {/* Bottom-right equalizer accent */}
+          <rect x="310" y="268" width="4" height="14" fill="#8C66FF" />
+          <rect x="317" y="260" width="4" height="22" fill="#6D41F7" />
+          <rect x="324" y="266" width="4" height="16" fill="#A588FF" />
+          <rect x="298" y="290" width="4" height="8" fill="#C4B0FF" />
         </g>
       </svg>
 
@@ -364,8 +359,9 @@ export function ScriptWriterIcon({className = 'w-12 h-12'}: {className?: string}
     <svg viewBox="0 0 56 56" fill="none" className={className} aria-hidden="true">
       {/* Document */}
       <rect x="8" y="9" width="28" height="36" rx="5" fill="#FFFFFF" stroke="#2D235A" strokeWidth="2.4" className="dark:fill-[#221C38] dark:stroke-purple-200" />
-      {/* Sparkle inside doc */}
-      <path d="M18 16L19.4 19.6L23 21L19.4 22.4L18 26L16.6 22.4L13 21L16.6 19.6L18 16Z" fill="#7D54FA" />
+      {/* Header & paragraph lines inside doc */}
+      <line x1="14" y1="18" x2="25" y2="18" stroke="#6F44F7" strokeWidth="2.8" strokeLinecap="round" />
+      <line x1="14" y1="24" x2="29" y2="24" stroke="#A68BFF" strokeWidth="2.4" strokeLinecap="round" />
       <line x1="14" y1="31" x2="29" y2="31" stroke="#6F44F7" strokeWidth="2.4" strokeLinecap="round" />
       <line x1="14" y1="37" x2="25" y2="37" stroke="#A68BFF" strokeWidth="2.4" strokeLinecap="round" />
       {/* Tilted pencil */}

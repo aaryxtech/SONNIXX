@@ -5,10 +5,9 @@ import {
   Globe,
   Languages,
   Loader2,
+  PenLine,
   Play,
-  Sparkles,
   Volume2,
-  Wand2,
 } from 'lucide-react';
 import {
   InlineAudioPlayerCard,
@@ -784,7 +783,7 @@ export function ScriptWriterPage({theme, onToggleTheme}: PageProps) {
                 {loading ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
                 ) : (
-                  <Sparkles className="w-4 h-4" />
+                  <PenLine className="w-4 h-4" />
                 )}
                 <span>{loading ? 'Refining...' : 'Refine Script'}</span>
               </button>
@@ -835,7 +834,7 @@ export function ScriptWriterPage({theme, onToggleTheme}: PageProps) {
               </div>
             ) : (
               <div className="flex-1 flex flex-col items-center justify-center text-center px-6 py-10 text-[#736C85] dark:text-purple-200/65">
-                <Wand2 className="w-10 h-10 mb-3 text-[#8C66FF]" />
+                <PenLine className="w-10 h-10 mb-3 text-[#8C66FF]" />
                 <p className="text-sm font-medium">
                   Choose a writing style and click Refine Script to transform notes into natural spoken dialogue.
                 </p>

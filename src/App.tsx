@@ -1,18 +1,18 @@
 import React, {useEffect, useState} from 'react';
 import {
   ArrowRight,
+  AudioLines,
   Clock,
   Download,
   Play,
   PlayCircle,
   SlidersHorizontal,
-  Sparkles,
 } from 'lucide-react';
 import {SiteFooter, SiteHeader} from './components/PageShell';
 import {
+  AudioWaveAccent,
   MultiLanguageIcon,
   PixelHeadphones,
-  PixelSparkle,
   ScriptWriterIcon,
   SleepingPixelCat,
   TextToSpeechIcon,
@@ -257,15 +257,15 @@ function HomePage({
       <section className="pb-16 sm:pb-20">
         <div className="max-w-6xl mx-auto px-6">
           <div className="relative rounded-[28px] bg-gradient-to-br from-[#F4EEFB] via-[#F5EFFB] to-[#F8F2FA] dark:from-[#1A1529] dark:via-[#1C172D] dark:to-[#201A34] border border-[#E6DBF5] dark:border-[#31284D] p-7 sm:p-10 shadow-sm overflow-hidden">
-            <PixelSparkle
-              className="w-7 h-7 absolute top-5 right-6 opacity-90 pointer-events-none"
+            <AudioWaveAccent
+              className="w-8 h-7 absolute top-5 right-6 opacity-90 pointer-events-none"
               color="#6E41F7"
             />
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
               <div className="lg:col-span-5 space-y-4">
                 <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#EAE0FA] dark:bg-[#2C234B] text-[#693CF7] dark:text-purple-300 text-xs font-semibold">
-                  <Sparkles className="w-3 h-3" />
+                  <AudioLines className="w-3 h-3" />
                   <span>Why Sonnixx?</span>
                 </div>
 
