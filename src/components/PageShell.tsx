@@ -327,6 +327,7 @@ export function InlineAudioPlayerCard({scope = 'global'}: {scope?: AudioScope}) 
     controls,
     setControls,
     getAudioForScope,
+    getAudioUrlForScope,
     getWaveformForScope,
     isScopePlaying,
     getScopeTime,
@@ -334,6 +335,7 @@ export function InlineAudioPlayerCard({scope = 'global'}: {scope?: AudioScope}) 
     togglePlayPause,
     seekAudio,
     clearScopeAudio,
+    stopAllPlayback,
     exportAudio,
     exportingFormat,
     navigate,
@@ -341,6 +343,7 @@ export function InlineAudioPlayerCard({scope = 'global'}: {scope?: AudioScope}) 
 
   const meta = PLAYER_SCOPE_META[scope];
   const scopedAudio = getAudioForScope(scope);
+  const scopedAudioUrl = getAudioUrlForScope(scope);
   const waveformPeaks = getWaveformForScope(scope);
   const playing = isScopePlaying(scope);
   const {currentTime, duration} = getScopeTime(scope);
@@ -508,6 +511,20 @@ export function InlineAudioPlayerCard({scope = 'global'}: {scope?: AudioScope}) 
           </button>
         </div>
       </div>
+
+      {scopedAudio && scopedAudioUrl && (
+        <div className="rounded-xl bg-white/80 dark:bg-[#14111E]/85 border border-[#E5DAF6] dark:border-[#2E2547] px-3 py-2 space-y-1">
+          <audio
+            key={scopedAudioUrl}
+            controls
+            playsInline
+            preload="metadata"
+            src={scopedAudioUrl}
+            onPlay={() => stopAllPlayback()}
+            className="w-full h-10"
+          />
+        </div>
+      )}
 
       {exportNotice && (
         <p className="text-xs text-[#5934C9] dark:text-purple-300">{exportNotice}</p>

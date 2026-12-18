@@ -43,14 +43,31 @@ export function computeSyntheticPeaks(text: string, barCount = 48): number[] {
 let sharedAudioContext: AudioContext | null = null;
 let cachedSilentWavUrl: string | null = null;
 
+export function activatePlaybackAudioSession(): void {
+  if (typeof navigator === 'undefined') return;
+  try {
+    const nav = navigator as Navigator & {audioSession?: {type?: string}};
+    if (nav.audioSession && nav.audioSession.type !== 'playback') {
+      nav.audioSession.type = 'playback';
+    }
+  } catch {
+    // Unsupported browser — ignore
+  }
+}
+
 export function getSharedAudioContext(): AudioContext | null {
   if (typeof window === 'undefined') return null;
+  activatePlaybackAudioSession();
   const AudioCtx =
     window.AudioContext ||
     (window as unknown as {webkitAudioContext?: typeof AudioContext}).webkitAudioContext;
   if (!AudioCtx) return null;
   if (!sharedAudioContext || sharedAudioContext.state === 'closed') {
-    sharedAudioContext = new AudioCtx();
+    try {
+      sharedAudioContext = new AudioCtx({latencyHint: 'playback'});
+    } catch {
+      sharedAudioContext = new AudioCtx();
+    }
   }
   return sharedAudioContext;
 }

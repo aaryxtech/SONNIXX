@@ -273,6 +273,7 @@ export function SpeechControlsPage({theme, onToggleTheme}: PageProps) {
 export function AudioPlayerPage({theme, onToggleTheme}: PageProps) {
   const {
     getAudioForScope,
+    getAudioUrlForScope,
     getWaveformForScope,
     isScopePlaying,
     getScopeTime,
@@ -282,10 +283,12 @@ export function AudioPlayerPage({theme, onToggleTheme}: PageProps) {
     togglePlayPause,
     seekAudio,
     loadAudioIntoPlayer,
+    stopAllPlayback,
     navigate,
   } = useStudio();
 
   const activeAudio = getAudioForScope('global');
+  const activeAudioUrl = getAudioUrlForScope('global');
   const waveformPeaks = getWaveformForScope('global');
   const isPlaying = isScopePlaying('global');
   const {currentTime, duration} = getScopeTime('global');
@@ -401,6 +404,20 @@ export function AudioPlayerPage({theme, onToggleTheme}: PageProps) {
                 {formatTime(currentTime)} / {formatTime(duration)}
               </div>
             </div>
+
+            {activeAudioUrl && (
+              <div className="pt-3 border-t border-[#ECE4FA] dark:border-[#2C2442]">
+                <audio
+                  key={activeAudioUrl}
+                  controls
+                  playsInline
+                  preload="metadata"
+                  src={activeAudioUrl}
+                  onPlay={() => stopAllPlayback()}
+                  className="w-full h-10"
+                />
+              </div>
+            )}
           </div>
 
           {activeAudio && (

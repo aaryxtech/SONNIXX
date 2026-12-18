@@ -45,14 +45,17 @@ export function TextToSpeechPage({theme, onToggleTheme}: PageProps) {
     setSelectedVoiceId,
     generateSpeech,
     getAudioForScope,
+    getAudioUrlForScope,
     isScopePlaying,
     togglePlayPause,
+    stopAllPlayback,
     getExportNotice,
     navigate,
   } = useStudio();
   const [copied, setCopied] = useState(false);
   const [autoConvert, setAutoConvert] = useState(true);
   const ttsScopedAudio = getAudioForScope('tts');
+  const ttsAudioUrl = getAudioUrlForScope('tts');
   const ttsPlaying = isScopePlaying('tts');
   const ttsNotice = getExportNotice('tts');
 
@@ -205,6 +208,19 @@ export function TextToSpeechPage({theme, onToggleTheme}: PageProps) {
                 <p className="text-sm leading-relaxed text-[#2C273B] dark:text-purple-100/90 whitespace-pre-wrap break-words">
                   {ttsTranscript}
                 </p>
+                {ttsAudioUrl && (
+                  <div className="rounded-xl bg-white/85 dark:bg-[#14111E]/90 border border-[#DFD2F6] dark:border-[#342A52] px-2.5 py-2">
+                    <audio
+                      key={ttsAudioUrl}
+                      controls
+                      playsInline
+                      preload="metadata"
+                      src={ttsAudioUrl}
+                      onPlay={() => stopAllPlayback()}
+                      className="w-full h-10"
+                    />
+                  </div>
+                )}
                 {ttsNotice && (
                   <p className="text-xs font-semibold text-[#5934C9] dark:text-purple-300">
                     {ttsNotice}

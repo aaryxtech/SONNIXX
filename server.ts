@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import 'dotenv/config';
 import express, {type NextFunction, type Request, type Response} from 'express';
 import {MsEdgeTTS, OUTPUT_FORMAT} from 'msedge-tts';
@@ -160,6 +161,7 @@ async function runSingleEdgeTts(
   safeText: string,
   voiceShortName: string,
   pitch = 1.0,
+  outputFormat: OUTPUT_FORMAT = OUTPUT_FORMAT.AUDIO_24KHZ_96KBITRATE_MONO_MP3,
 ): Promise<Buffer | null> {
   const tts = new MsEdgeTTS();
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -168,7 +170,7 @@ async function runSingleEdgeTts(
     const prosodyOpt =
       pitchHz !== 0 ? {pitch: `${pitchHz > 0 ? '+' : ''}${pitchHz}Hz`} : undefined;
     const synthesisPromise = (async (): Promise<Buffer> => {
-      await tts.setMetadata(voiceShortName, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
+      await tts.setMetadata(voiceShortName, outputFormat);
       const {audioStream} = prosodyOpt
         ? tts.toStream(safeText, prosodyOpt)
         : tts.toStream(safeText);
@@ -197,12 +199,38 @@ async function runSingleEdgeTts(
   }
 }
 
+const AUDIO_CACHE_TTL_MS = 30 * 60 * 1000;
+const AUDIO_CACHE_MAX_ITEMS = 60;
+const AUDIO_CLIP_ID_REGEX = /^[a-f0-9-]{8,64}$/i;
+const audioClipCache = new Map<string, {buffer: Buffer; mime: string; createdAt: number}>();
+
+function pruneAudioClipCache() {
+  const now = Date.now();
+  for (const [id, entry] of audioClipCache.entries()) {
+    if (now - entry.createdAt > AUDIO_CACHE_TTL_MS) {
+      audioClipCache.delete(id);
+    }
+  }
+  while (audioClipCache.size > AUDIO_CACHE_MAX_ITEMS) {
+    const oldestKey = audioClipCache.keys().next().value;
+    if (!oldestKey) break;
+    audioClipCache.delete(oldestKey);
+  }
+}
+
+function storeAudioClip(buffer: Buffer, mime = 'audio/mpeg'): string {
+  pruneAudioClipCache();
+  const id = crypto.randomUUID();
+  audioClipCache.set(id, {buffer, mime, createdAt: Date.now()});
+  return `/api/studio/audio/${id}.mp3`;
+}
+
 async function synthesizeNeuralAudioMp3(
   rawText: string,
   voiceShortName: string,
   fallbackVoice?: string,
   pitch = 1.0,
-): Promise<{ok: boolean; audioBase64?: string}> {
+): Promise<{ok: boolean; audioBase64?: string; audioUrl?: string}> {
   const safeText = rawText
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, ' ')
     .replace(/\s+/g, ' ')
@@ -215,16 +243,19 @@ async function synthesizeNeuralAudioMp3(
 
   if (!safeText) return {ok: false};
 
-  const candidates = [
-    voiceShortName,
-    voiceShortName,
-    ...(fallbackVoice && fallbackVoice !== voiceShortName ? [fallbackVoice] : []),
+  const candidates: Array<{voice: string; format: OUTPUT_FORMAT}> = [
+    {voice: voiceShortName, format: OUTPUT_FORMAT.AUDIO_24KHZ_96KBITRATE_MONO_MP3},
+    {voice: voiceShortName, format: OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3},
+    ...(fallbackVoice && fallbackVoice !== voiceShortName
+      ? [{voice: fallbackVoice, format: OUTPUT_FORMAT.AUDIO_24KHZ_96KBITRATE_MONO_MP3}]
+      : []),
   ];
 
   for (let i = 0; i < candidates.length; i++) {
-    const buf = await runSingleEdgeTts(safeText, candidates[i], pitch);
+    const buf = await runSingleEdgeTts(safeText, candidates[i].voice, pitch, candidates[i].format);
     if (buf && buf.length > 0) {
-      return {ok: true, audioBase64: buf.toString('base64')};
+      const audioUrl = storeAudioClip(buf, 'audio/mpeg');
+      return {ok: true, audioBase64: buf.toString('base64'), audioUrl};
     }
     if (i < candidates.length - 1) {
       await new Promise((r) => setTimeout(r, 150));
@@ -609,6 +640,50 @@ async function startServer() {
     });
   });
 
+  app.get('/api/studio/audio/:id.mp3', (req, res) => {
+    const clipId = req.params.id;
+    if (!AUDIO_CLIP_ID_REGEX.test(clipId)) {
+      res.status(400).end();
+      return;
+    }
+    pruneAudioClipCache();
+    const entry = audioClipCache.get(clipId);
+    if (!entry) {
+      res.status(404).json({error: 'Audio clip expired. Please generate again.'});
+      return;
+    }
+
+    const total = entry.buffer.length;
+    res.setHeader('Content-Type', entry.mime);
+    res.setHeader('Accept-Ranges', 'bytes');
+    res.setHeader('Cache-Control', 'private, max-age=1800');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+
+    const range = req.headers.range;
+    if (range) {
+      const match = /bytes=(\d*)-(\d*)/.exec(range);
+      if (!match) {
+        res.status(416).setHeader('Content-Range', `bytes */${total}`).end();
+        return;
+      }
+      const start = match[1] ? Number.parseInt(match[1], 10) : 0;
+      const end = match[2] ? Math.min(total - 1, Number.parseInt(match[2], 10)) : total - 1;
+      if (!Number.isFinite(start) || !Number.isFinite(end) || start > end || start >= total) {
+        res.status(416).setHeader('Content-Range', `bytes */${total}`).end();
+        return;
+      }
+      const chunk = entry.buffer.subarray(start, end + 1);
+      res.status(206);
+      res.setHeader('Content-Range', `bytes ${start}-${end}/${total}`);
+      res.setHeader('Content-Length', String(chunk.length));
+      res.end(chunk);
+      return;
+    }
+
+    res.setHeader('Content-Length', String(total));
+    res.end(entry.buffer);
+  });
+
   type StudioModelItem = {id: string; name: string; supportsAudio: boolean; isFree: boolean};
   let cachedModels: {expiresAt: number; models: StudioModelItem[]} | null = null;
 
@@ -787,6 +862,7 @@ async function startServer() {
         ok: true,
         mode: 'openrouter-audio',
         audioBase64: neuralAudio.audioBase64,
+        audioUrl: neuralAudio.audioUrl,
         audioFormat: 'mp3',
         transcript: spokenText,
         segments,

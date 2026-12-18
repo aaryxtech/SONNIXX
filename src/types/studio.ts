@@ -80,6 +80,7 @@ export interface GeneratedAudioResult {
   bcp47: string;
   mode: 'openrouter-audio' | 'openrouter-prosody';
   audioBase64?: string;
+  audioUrl?: string;
   segments?: SpeechSegment[];
   controls: SpeechControls;
   modelUsed?: string;
