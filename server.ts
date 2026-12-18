@@ -626,8 +626,27 @@ async function startServer() {
     next();
   });
 
-  app.use('/api', (_req, res, next) => {
+  const allowedCorsOrigins = new Set(
+    (process.env.ALLOWED_CORS_ORIGINS || '')
+      .split(',')
+      .map((s) => s.trim().replace(/\/+$/, ''))
+      .filter(Boolean),
+  );
+
+  app.use('/api', (req, res, next) => {
     res.setHeader('Cache-Control', 'no-store');
+    const origin = typeof req.headers.origin === 'string' ? req.headers.origin.replace(/\/+$/, '') : '';
+    if (origin && allowedCorsOrigins.has(origin)) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Vary', 'Origin');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-Requested-With, Range');
+      res.setHeader('Access-Control-Expose-Headers', 'Content-Range, Accept-Ranges, Content-Length');
+      if (req.method === 'OPTIONS') {
+        res.status(204).end();
+        return;
+      }
+    }
     next();
   });
 
@@ -658,7 +677,11 @@ async function startServer() {
     res.setHeader('Content-Type', entry.mime);
     res.setHeader('Accept-Ranges', 'bytes');
     res.setHeader('Cache-Control', 'private, max-age=1800');
-    res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+    const reqOrigin = typeof req.headers.origin === 'string' ? req.headers.origin.replace(/\/+$/, '') : '';
+    res.setHeader(
+      'Cross-Origin-Resource-Policy',
+      reqOrigin && allowedCorsOrigins.has(reqOrigin) ? 'cross-origin' : 'same-origin',
+    );
     res.setHeader('X-Content-Type-Options', 'nosniff');
 
     const range = req.headers.range;

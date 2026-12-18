@@ -29,7 +29,7 @@ import {
   triggerBlobDownload,
   validateAndCreateAudioBlobUrl,
 } from '../utils/audioEngine';
-import {safeJsonFetch} from '../utils/apiClient';
+import {resolveApiUrl, safeJsonFetch} from '../utils/apiClient';
 import {
   clearHistoryStorage,
   loadHistory,
@@ -592,6 +592,22 @@ export function StudioProvider({children}: {children: React.ReactNode}) {
         window.speechSynthesis.resume();
       }
 
+      const failPlayback = (event?: SpeechSynthesisErrorEvent) => {
+        if (activeRunIdRef.current !== runId || prosodyCancelledRef.current) return;
+        const errCode = event?.error;
+        if (errCode === 'canceled' || errCode === 'interrupted') return;
+        if (prosodyTimerRef.current) {
+          window.clearInterval(prosodyTimerRef.current);
+          prosodyTimerRef.current = null;
+        }
+        setIsPlaying(false);
+        setPlayingScope(null);
+        setExportNoticeByScope((prev) => ({
+          ...prev,
+          [scope]: `Device speech could not play this voice${errCode ? ` (${errCode})` : ''}. Use the live SONNIXX server for MP3 playback.`,
+        }));
+      };
+
       if (controls.pauseStrength !== 'dramatic') {
         // Queue chunks natively back-to-back into Web Speech queue for zero-gap fluent speech
         queueSlice.forEach((seg, qIdx) => {
@@ -599,12 +615,12 @@ export function StudioProvider({children}: {children: React.ReactNode}) {
           const isLast = qIdx === queueSlice.length - 1;
           if (isLast) {
             utterance.onend = finishPlayback;
-            utterance.onerror = finishPlayback;
-          } else {
-            utterance.onerror = () => {
-              // Keep progressing cleanly if a single chunk errors
-            };
           }
+          utterance.onerror = (event) => {
+            if (isLast) {
+              failPlayback(event);
+            }
+          };
           window.speechSynthesis.speak(utterance);
         });
       } else {
@@ -867,9 +883,10 @@ export function StudioProvider({children}: {children: React.ReactNode}) {
         }
 
         // Standard HTML5 Blob URL first (zero extra network/cookie hops); server HTTP URL as fallback
-        const primaryUrl = blobUrl || result.audioUrl || '';
+        const resolvedServerUrl = result.audioUrl ? resolveApiUrl(result.audioUrl) : '';
+        const primaryUrl = blobUrl || resolvedServerUrl || '';
         const fallbackUrl =
-          blobUrl && result.audioUrl && result.audioUrl !== blobUrl ? result.audioUrl : '';
+          blobUrl && resolvedServerUrl && resolvedServerUrl !== blobUrl ? resolvedServerUrl : '';
 
         if (!primaryUrl) {
           setExportNoticeByScope((prev) => ({
@@ -1027,10 +1044,13 @@ export function StudioProvider({children}: {children: React.ReactNode}) {
             objectUrlByScopeRef.current[scope] = blobUrl;
           }
         }
-        const primaryUrl = blobUrl || targetAudio.audioUrl || '';
+        const resolvedServerUrl = targetAudio.audioUrl
+          ? resolveApiUrl(targetAudio.audioUrl)
+          : '';
+        const primaryUrl = blobUrl || resolvedServerUrl || '';
         const fallbackUrl =
-          blobUrl && targetAudio.audioUrl && targetAudio.audioUrl !== blobUrl
-            ? targetAudio.audioUrl
+          blobUrl && resolvedServerUrl && resolvedServerUrl !== blobUrl
+            ? resolvedServerUrl
             : '';
 
         if (!primaryUrl) {
@@ -1264,6 +1284,12 @@ export function StudioProvider({children}: {children: React.ReactNode}) {
           }
           // Do not autoplay after async fetch; let user start playback with an explicit tap
           await loadAudioIntoPlayer(fallbackGenerated, false, scope);
+          const staticMsg =
+            'Live studio backend is unavailable on this static deployment. Device speech is ready to try, but server audio and MP3/WAV download require the SONNIXX server.';
+          if (scope === 'tts') {
+            setTtsError(staticMsg);
+          }
+          setExportNoticeByScope((prev) => ({...prev, [scope]: staticMsg}));
           pushHistoryItem({
             id,
             tool: 'tts',
@@ -1436,7 +1462,9 @@ export function StudioProvider({children}: {children: React.ReactNode}) {
               },
             }));
           } else if (!res.ok) {
-            exportFetchError = res.error;
+            exportFetchError = res.routeUnavailable
+              ? 'MP3/WAV download requires the live SONNIXX server (backend route is unavailable on this static deployment).'
+              : res.error;
           }
         }
 
@@ -1469,7 +1497,7 @@ export function StudioProvider({children}: {children: React.ReactNode}) {
         setExportingFormat(null);
       }
     },
-    [audioByScope, controls.pauseStrength, controls.pitch, controls.speed],
+    [audioByScope, controls.pauseStrength, controls.pitch, controls.speed, revokeScopeObjectUrl],
   );
 
   const getAudioForScope = useCallback(

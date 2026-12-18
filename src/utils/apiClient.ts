@@ -6,12 +6,24 @@ export interface SafeJsonResult<T = Record<string, unknown>> {
   routeUnavailable: boolean;
 }
 
+export function resolveApiUrl(path: string): string {
+  if (!path) return path;
+  if (/^https?:\/\//i.test(path)) return path;
+  const rawBase =
+    typeof import.meta !== 'undefined' && import.meta.env?.VITE_API_BASE_URL
+      ? String(import.meta.env.VITE_API_BASE_URL).trim()
+      : '';
+  const base = rawBase.replace(/\/+$/, '');
+  if (!base) return path;
+  return `${base}${path.startsWith('/') ? path : `/${path}`}`;
+}
+
 export async function safeJsonFetch<T = Record<string, unknown>>(
   url: string,
   options?: RequestInit,
 ): Promise<SafeJsonResult<T>> {
   try {
-    const res = await fetch(url, options);
+    const res = await fetch(resolveApiUrl(url), options);
     const rawText = await res.text();
     let parsed: T | null = null;
 
