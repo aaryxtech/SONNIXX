@@ -1,0 +1,6 @@
+{
+  "name": "SONIXX",
+  "description": "AI Voice Studio — A smarter way to translate, correct, rewrite and turn text into natural speech.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

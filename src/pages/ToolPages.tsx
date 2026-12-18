@@ -1,0 +1,921 @@
+import React, {useMemo, useState} from 'react';
+import {
+  Check,
+  Copy,
+  Globe,
+  Languages,
+  Loader2,
+  Play,
+  Sparkles,
+  Volume2,
+  Wand2,
+} from 'lucide-react';
+import {
+  InlineAudioPlayerCard,
+  SiteFooter,
+  SubpageHero,
+} from '../components/PageShell';
+import {useStudio} from '../context/StudioContext';
+import {
+  QUICK_SAMPLE_PROMPTS,
+  SPEAKING_STYLES,
+  SUPPORTED_LANGUAGES,
+  VOICE_PERSONAS,
+} from '../data/studioData';
+import type {RewriteTask, SpeakingStyle} from '../types/studio';
+
+interface PageProps {
+  theme: 'light' | 'dark';
+  onToggleTheme: () => void;
+}
+
+export function TextToSpeechPage({theme, onToggleTheme}: PageProps) {
+  const {
+    ttsText,
+    setTtsText,
+    ttsLoading,
+    ttsError,
+    ttsTranscript,
+    selectedLanguage,
+    setSelectedLanguage,
+    selectedVoiceId,
+    setSelectedVoiceId,
+    generateSpeech,
+    navigate,
+  } = useStudio();
+  const [copied, setCopied] = useState(false);
+
+  const activeVoice = useMemo(
+    () => VOICE_PERSONAS.find((v) => v.id === selectedVoiceId) || VOICE_PERSONAS[0],
+    [selectedVoiceId],
+  );
+  const activeLang = useMemo(
+    () => SUPPORTED_LANGUAGES.find((l) => l.code === selectedLanguage) || SUPPORTED_LANGUAGES[0],
+    [selectedLanguage],
+  );
+
+  const handleCopy = async (txt: string) => {
+    try {
+      await navigator.clipboard.writeText(txt);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1600);
+    } catch {
+      // Ignore clipboard failure
+    }
+  };
+
+  return (
+    <div className="min-h-screen flex flex-col bg-[#FAF6F0] dark:bg-[#0E0C15] text-[#18171C] dark:text-[#F4F1FA]">
+      <SubpageHero
+        badge="Text to Speech"
+        titleLead="Turn written text into"
+        titleAccent="natural speech."
+        subtitle="Write or paste any script, choose from all 8 studio voice personas, and listen immediately."
+        theme={theme}
+        onToggleTheme={onToggleTheme}
+      />
+
+      <main className="flex-1 max-w-6xl w-full mx-auto px-6 py-10 space-y-6">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <div className="lg:col-span-8 space-y-5">
+            <div className="rounded-[22px] bg-[#FDFBF7] dark:bg-[#171324] border border-[#EAE1D5] dark:border-[#2C2442] p-5 shadow-sm space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-bold text-[#6E41F7] dark:text-purple-300">
+                  Script Editor
+                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  {QUICK_SAMPLE_PROMPTS.map((sample) => (
+                    <button
+                      key={sample.label}
+                      type="button"
+                      onClick={() => setTtsText(sample.text)}
+                      className="px-3 py-1.5 rounded-lg text-xs font-medium bg-[#EFE8DD] dark:bg-[#241E36] text-[#352F45] dark:text-purple-100 hover:bg-[#E5DCF8] dark:hover:bg-[#32284C] transition-colors whitespace-nowrap"
+                    >
+                      {sample.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <textarea
+                value={ttsText}
+                onChange={(e) => setTtsText(e.target.value.slice(0, 4000))}
+                rows={7}
+                placeholder="Type or paste your script here..."
+                className="w-full bg-white dark:bg-[#14111E] rounded-xl border border-[#EAE1D5] dark:border-[#2E2644] p-4 resize-y min-h-[180px] text-[15px] leading-relaxed text-[#18171C] dark:text-white placeholder:text-[#9891A8] focus:outline-none focus:ring-2 focus:ring-[#6E41F7]"
+              />
+
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3 text-xs text-[#6B647C] dark:text-purple-200/70 font-mono-tabular">
+                  <span>{ttsText.length} / 4000 chars</span>
+                  <span aria-hidden="true">·</span>
+                  <span>{ttsText.trim() ? ttsText.trim().split(/\s+/).length : 0} words</span>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setTtsText('')}
+                    className="px-3.5 py-2 rounded-full text-xs font-semibold text-[#5E586E] dark:text-purple-200/80 hover:bg-[#EFE8DD] dark:hover:bg-[#241E36] transition-colors"
+                  >
+                    Clear
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => generateSpeech(ttsText)}
+                    disabled={ttsLoading || !ttsText.trim()}
+                    className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full text-sm font-semibold bg-[#1B1A1F] dark:bg-[#6E41F7] text-white hover:opacity-90 disabled:opacity-50 transition-opacity whitespace-nowrap"
+                  >
+                    {ttsLoading ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <Volume2 className="w-4 h-4" />
+                    )}
+                    <span>{ttsLoading ? 'Generating...' : 'Generate Speech'}</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {ttsError && (
+              <div className="rounded-2xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/60 px-4 py-3 text-sm text-red-700 dark:text-red-200">
+                {ttsError}
+              </div>
+            )}
+
+            {ttsTranscript && (
+              <div className="rounded-[22px] bg-[#F4EEFB] dark:bg-[#1E1930] border border-[#E5D8FA] dark:border-[#32294D] p-5 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-[#663BF4] dark:text-purple-300">
+                    Prepared Spoken Delivery
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleCopy(ttsTranscript)}
+                    className="inline-flex items-center gap-1 text-xs font-medium text-[#5A536C] dark:text-purple-200 hover:text-[#18171C] dark:hover:text-white"
+                  >
+                    {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                    <span>{copied ? 'Copied' : 'Copy'}</span>
+                  </button>
+                </div>
+                <p className="text-sm leading-relaxed text-[#2C273B] dark:text-purple-100/90">
+                  {ttsTranscript}
+                </p>
+              </div>
+            )}
+          </div>
+
+          <div className="lg:col-span-4 rounded-[22px] bg-[#FDFBF7] dark:bg-[#171324] border border-[#EAE1D5] dark:border-[#2C2442] p-5 space-y-4 shadow-sm">
+            <div>
+              <label
+                htmlFor="tts-page-language"
+                className="block text-xs font-semibold text-[#5C566E] dark:text-purple-200/80 mb-1.5"
+              >
+                Spoken Language
+              </label>
+              <select
+                id="tts-page-language"
+                value={selectedLanguage}
+                onChange={(e) => setSelectedLanguage(e.target.value)}
+                className="w-full rounded-xl border border-[#E4DBD0] dark:border-[#342B4B] bg-white dark:bg-[#14111E] px-3 py-2.5 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-[#6F44F7]"
+              >
+                {SUPPORTED_LANGUAGES.map((lang) => (
+                  <option key={lang.code} value={lang.code}>
+                    {lang.name} ({lang.nativeName})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-xs font-semibold text-[#5C566E] dark:text-purple-200/80">
+                  Voice Persona
+                </span>
+                <button
+                  type="button"
+                  onClick={() => navigate('voices')}
+                  className="text-xs font-semibold text-[#6E41F7] dark:text-purple-300 hover:underline"
+                >
+                  Open Voice Library →
+                </button>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                {VOICE_PERSONAS.map((voice) => {
+                  const selected = voice.id === selectedVoiceId;
+                  return (
+                    <button
+                      key={voice.id}
+                      type="button"
+                      onClick={() => setSelectedVoiceId(voice.id)}
+                      className={`text-left p-2.5 rounded-xl border transition-all ${
+                        selected
+                          ? 'bg-[#F3ECFF] dark:bg-[#2B204B] border-[#7448FA] text-[#1D1633] dark:text-white'
+                          : 'bg-white dark:bg-[#14111E] border-[#EAE1D6] dark:border-[#2C2442] text-[#454054] dark:text-purple-100/80 hover:border-[#C2AEFB]'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2">
+                        <span
+                          className="w-2.5 h-2.5 rounded-full shrink-0"
+                          style={{backgroundColor: voice.avatarColor}}
+                        />
+                        <span className="text-sm font-bold truncate">{voice.name}</span>
+                      </div>
+                      <p className="text-[11px] text-[#6A637A] dark:text-purple-200/70 truncate mt-0.5">
+                        {voice.role}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="pt-2 border-t border-[#EAE1D5] dark:border-[#2A223E] text-xs text-[#645E75] dark:text-purple-200/75 space-y-1">
+              <div className="font-semibold text-[#282336] dark:text-purple-100">
+                Active: {activeVoice.name} · {activeLang.name}
+              </div>
+              <p>{activeVoice.tone}</p>
+            </div>
+          </div>
+        </div>
+
+        <InlineAudioPlayerCard />
+      </main>
+
+      <SiteFooter />
+    </div>
+  );
+}
+
+export function MultiLanguagePage({theme, onToggleTheme}: PageProps) {
+  const {
+    selectedVoiceId,
+    controls,
+    setSelectedLanguage,
+    setTtsText,
+    generateSpeech,
+    pushHistoryItem,
+    navigate,
+  } = useStudio();
+
+  const [inputText, setInputText] = useState(
+    'Words connect people across every border when spoken with warmth and clarity.',
+  );
+  const [targetLang, setTargetLang] = useState('hi');
+  const [tone, setTone] = useState<SpeakingStyle>('conversational');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [result, setResult] = useState<{
+    detectedLanguage: string;
+    targetLanguage: string;
+    targetLanguageName: string;
+    bcp47: string;
+    translatedText: string;
+    transliteration: string;
+    spokenReadyText: string;
+    culturalNote: string;
+    modelUsed?: string;
+  } | null>(null);
+
+  const handleTranslate = async () => {
+    const clean = inputText.trim();
+    if (!clean) {
+      setError('Enter text to translate.');
+      return;
+    }
+    setError(null);
+    setLoading(true);
+    try {
+      const res = await fetch('/api/studio/translate', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'sonixx-studio',
+        },
+        body: JSON.stringify({
+          text: clean,
+          targetLanguage: targetLang,
+          tone,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data?.error || 'Translation failed.');
+      }
+      setResult(data);
+      pushHistoryItem({
+        id: `tr_${Date.now()}`,
+        tool: 'translate',
+        title: `${data.targetLanguageName}: ${clean.slice(0, 44)}${clean.length > 44 ? '...' : ''}`,
+        inputText: clean,
+        outputText: data.spokenReadyText || data.translatedText,
+        language: targetLang,
+        bcp47: data.bcp47 || 'en-US',
+        voiceId: selectedVoiceId,
+        controls: {...controls},
+        mode: 'openrouter-prosody',
+        segments: [
+          {
+            text: data.spokenReadyText || data.translatedText,
+            pauseAfterMs: 360,
+            emphasis: 'normal',
+          },
+        ],
+        createdAt: Date.now(),
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Translation failed.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen flex flex-col bg-[#FAF6F0] dark:bg-[#0E0C15] text-[#18171C] dark:text-[#F4F1FA]">
+      <SubpageHero
+        badge="Multi-Language"
+        titleLead="Speak across"
+        titleAccent="14+ languages."
+        subtitle="Translate and culturally adapt scripts into Hindi, English, Japanese, Korean, Spanish, and more with spoken pronunciation guides."
+        theme={theme}
+        onToggleTheme={onToggleTheme}
+      />
+
+      <main className="flex-1 max-w-6xl w-full mx-auto px-6 py-10 space-y-6">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div className="rounded-[22px] bg-[#FDFBF7] dark:bg-[#171324] border border-[#EAE1D5] dark:border-[#2C2442] p-5 space-y-4 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-bold text-[#6E41F7] dark:text-purple-300">
+                Source Text
+              </span>
+              <select
+                aria-label="Speaking tone"
+                value={tone}
+                onChange={(e) => setTone(e.target.value as SpeakingStyle)}
+                className="rounded-lg border border-[#E4DBD0] dark:border-[#342B4B] bg-white dark:bg-[#14111E] px-2.5 py-1.5 text-xs font-medium"
+              >
+                {SPEAKING_STYLES.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    Tone: {s.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <textarea
+              value={inputText}
+              onChange={(e) => setInputText(e.target.value.slice(0, 4000))}
+              rows={6}
+              placeholder="Enter text to translate and localize for natural speech..."
+              className="w-full bg-white dark:bg-[#14111E] rounded-xl border border-[#EAE1D5] dark:border-[#2E2644] p-4 resize-y text-[15px] leading-relaxed focus:outline-none focus:ring-2 focus:ring-[#6E41F7]"
+            />
+
+            <div className="space-y-2">
+              <span className="block text-xs font-semibold text-[#5C566E] dark:text-purple-200/80">
+                Target Language
+              </span>
+              <div className="flex flex-wrap gap-1.5">
+                {SUPPORTED_LANGUAGES.map((lang) => {
+                  const active = lang.code === targetLang;
+                  return (
+                    <button
+                      key={lang.code}
+                      type="button"
+                      onClick={() => setTargetLang(lang.code)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
+                        active
+                          ? 'bg-[#6E41F7] text-white'
+                          : 'bg-[#EFE8DD] dark:bg-[#241E36] text-[#3B364A] dark:text-purple-100 hover:bg-[#E7DDF9] dark:hover:bg-[#32284C]'
+                      }`}
+                    >
+                      {lang.name}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="pt-2 flex justify-end">
+              <button
+                type="button"
+                onClick={handleTranslate}
+                disabled={loading || !inputText.trim()}
+                className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full text-sm font-semibold bg-[#1B1A1F] dark:bg-[#6E41F7] text-white hover:opacity-90 disabled:opacity-50 transition-opacity whitespace-nowrap"
+              >
+                {loading ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Languages className="w-4 h-4" />
+                )}
+                <span>{loading ? 'Translating...' : 'Translate & Adapt'}</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="rounded-[22px] bg-[#FDFBF7] dark:bg-[#171324] border border-[#EAE1D5] dark:border-[#2C2442] p-5 flex flex-col justify-between shadow-sm min-h-[320px]">
+            {error ? (
+              <div className="rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/60 px-4 py-3 text-sm text-red-700 dark:text-red-200">
+                {error}
+              </div>
+            ) : result ? (
+              <div className="space-y-4">
+                <div className="flex items-center justify-between text-xs text-[#645E75] dark:text-purple-200/75">
+                  <span>
+                    {result.detectedLanguage} →{' '}
+                    <strong className="text-[#6E41F7] dark:text-purple-300">
+                      {result.targetLanguageName}
+                    </strong>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await navigator.clipboard
+                        .writeText(result.spokenReadyText || result.translatedText)
+                        .catch(() => {});
+                      setCopied(true);
+                      setTimeout(() => setCopied(false), 1600);
+                    }}
+                    className="inline-flex items-center gap-1 hover:text-[#18171C] dark:hover:text-white"
+                  >
+                    {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                    <span>{copied ? 'Copied' : 'Copy'}</span>
+                  </button>
+                </div>
+
+                <p className="text-lg font-medium leading-relaxed text-[#18171C] dark:text-white">
+                  {result.translatedText}
+                </p>
+
+                {result.transliteration && (
+                  <div className="rounded-xl bg-[#F4EEFB] dark:bg-[#241D38] px-3.5 py-2.5 text-xs text-[#4C3F72] dark:text-purple-200">
+                    <span className="font-semibold block mb-0.5">Pronunciation Guide</span>
+                    <span>{result.transliteration}</span>
+                  </div>
+                )}
+
+                {result.culturalNote && (
+                  <p className="text-xs text-[#665F78] dark:text-purple-200/75">
+                    {result.culturalNote}
+                  </p>
+                )}
+              </div>
+            ) : (
+              <div className="flex-1 flex flex-col items-center justify-center text-center px-6 py-10 text-[#736C85] dark:text-purple-200/65">
+                <Globe className="w-10 h-10 mb-3 text-[#8C66FF]" />
+                <p className="text-sm font-medium">
+                  Select a target language and click Translate & Adapt to create spoken-ready localization.
+                </p>
+              </div>
+            )}
+
+            {result && (
+              <div className="pt-4 mt-4 border-t border-[#EAE1D5] dark:border-[#2A223E] flex flex-wrap items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedLanguage(result.targetLanguage);
+                    generateSpeech(
+                      result.spokenReadyText || result.translatedText,
+                      result.targetLanguage,
+                      selectedVoiceId,
+                    );
+                  }}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-semibold bg-[#6E41F7] text-white hover:opacity-90 transition-opacity whitespace-nowrap"
+                >
+                  <Volume2 className="w-3.5 h-3.5" />
+                  <span>Speak Translation</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedLanguage(result.targetLanguage);
+                    setTtsText(result.spokenReadyText || result.translatedText);
+                    navigate('tts');
+                  }}
+                  className="px-4 py-2 rounded-full text-xs font-semibold border border-[#E2DAD0] dark:border-[#342B4B] hover:bg-[#EFE8DD] dark:hover:bg-[#241E35] transition-colors whitespace-nowrap"
+                >
+                  Open in Text to Speech →
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+
+        <InlineAudioPlayerCard />
+      </main>
+
+      <SiteFooter />
+    </div>
+  );
+}
+
+export function ScriptWriterPage({theme, onToggleTheme}: PageProps) {
+  const {
+    selectedLanguage,
+    selectedVoiceId,
+    controls,
+    setTtsText,
+    generateSpeech,
+    pushHistoryItem,
+    navigate,
+  } = useStudio();
+
+  const [inputText, setInputText] = useState(
+    'Our new audio studio product helps users write better scripts and turn them into natural speech with speed controls and multi language support.',
+  );
+  const [style, setStyle] = useState<SpeakingStyle>('podcast');
+  const [task, setTask] = useState<RewriteTask>('rewrite');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [result, setResult] = useState<{
+    rewrittenScript: string;
+    improvements: string[];
+    wordCount: number;
+    estimatedSeconds: number;
+    modelUsed?: string;
+  } | null>(null);
+
+  const handleRewrite = async () => {
+    const clean = inputText.trim();
+    if (!clean) {
+      setError('Enter a draft or notes to refine.');
+      return;
+    }
+    setError(null);
+    setLoading(true);
+    try {
+      const res = await fetch('/api/studio/rewrite', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'sonixx-studio',
+        },
+        body: JSON.stringify({
+          text: clean,
+          style,
+          task,
+          language: selectedLanguage,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data?.error || 'Script rewriting failed.');
+      }
+      setResult(data);
+      const langObj =
+        SUPPORTED_LANGUAGES.find((l) => l.code === selectedLanguage) || SUPPORTED_LANGUAGES[0];
+      pushHistoryItem({
+        id: `rw_${Date.now()}`,
+        tool: 'rewrite',
+        title: `Script (${style}): ${clean.slice(0, 40)}${clean.length > 40 ? '...' : ''}`,
+        inputText: clean,
+        outputText: data.rewrittenScript,
+        language: selectedLanguage,
+        bcp47: langObj.bcp47,
+        voiceId: selectedVoiceId,
+        controls: {...controls},
+        mode: 'openrouter-prosody',
+        segments: [{text: data.rewrittenScript, pauseAfterMs: 360, emphasis: 'normal'}],
+        createdAt: Date.now(),
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Script rewriting failed.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen flex flex-col bg-[#FAF6F0] dark:bg-[#0E0C15] text-[#18171C] dark:text-[#F4F1FA]">
+      <SubpageHero
+        badge="AI Script Writer"
+        titleLead="Refine drafts into"
+        titleAccent="spoken scripts."
+        subtitle="Correct grammar, smooth stiff phrasing, and shape natural conversational cadence automatically."
+        theme={theme}
+        onToggleTheme={onToggleTheme}
+      />
+
+      <main className="flex-1 max-w-6xl w-full mx-auto px-6 py-10 space-y-6">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div className="rounded-[22px] bg-[#FDFBF7] dark:bg-[#171324] border border-[#EAE1D5] dark:border-[#2C2442] p-5 space-y-4 shadow-sm">
+            <div className="flex flex-wrap gap-1.5">
+              {(
+                [
+                  {id: 'rewrite', label: 'Rewrite Spoken'},
+                  {id: 'correct', label: 'Fix Grammar'},
+                  {id: 'summarize_speech', label: 'Shorten for Reel'},
+                  {id: 'expand_script', label: 'Expand Script'},
+                ] as const
+              ).map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setTask(item.id)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+                    task === item.id
+                      ? 'bg-[#6E41F7] text-white'
+                      : 'bg-[#EFE8DD] dark:bg-[#241E36] text-[#3B364A] dark:text-purple-100 hover:bg-[#E7DDF9]'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+
+            <textarea
+              value={inputText}
+              onChange={(e) => setInputText(e.target.value.slice(0, 4000))}
+              rows={6}
+              placeholder="Paste rough notes, an email, or draft text to refine for voiceover..."
+              className="w-full bg-white dark:bg-[#14111E] rounded-xl border border-[#EAE1D5] dark:border-[#2E2644] p-4 resize-y text-[15px] leading-relaxed focus:outline-none focus:ring-2 focus:ring-[#6E41F7]"
+            />
+
+            <div className="space-y-2">
+              <span className="block text-xs font-semibold text-[#5C566E] dark:text-purple-200/80">
+                Speaking Style
+              </span>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                {SPEAKING_STYLES.map((s) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => setStyle(s.id)}
+                    className={`text-left px-3 py-2 rounded-xl border text-xs transition-colors ${
+                      style === s.id
+                        ? 'bg-[#F3ECFF] dark:bg-[#2B204B] border-[#7448FA] font-semibold'
+                        : 'bg-white dark:bg-[#14111E] border-[#EAE1D6] dark:border-[#2C2442]'
+                    }`}
+                  >
+                    <div className="truncate">{s.label}</div>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="pt-2 flex justify-end">
+              <button
+                type="button"
+                onClick={handleRewrite}
+                disabled={loading || !inputText.trim()}
+                className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full text-sm font-semibold bg-[#1B1A1F] dark:bg-[#6E41F7] text-white hover:opacity-90 disabled:opacity-50 transition-opacity whitespace-nowrap"
+              >
+                {loading ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Sparkles className="w-4 h-4" />
+                )}
+                <span>{loading ? 'Refining...' : 'Refine Script'}</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="rounded-[22px] bg-[#FDFBF7] dark:bg-[#171324] border border-[#EAE1D5] dark:border-[#2C2442] p-5 flex flex-col justify-between shadow-sm min-h-[320px]">
+            {error ? (
+              <div className="rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/60 px-4 py-3 text-sm text-red-700 dark:text-red-200">
+                {error}
+              </div>
+            ) : result ? (
+              <div className="space-y-4">
+                <div className="flex items-center justify-between text-xs text-[#645E75] dark:text-purple-200/75 font-mono-tabular">
+                  <span>
+                    {result.wordCount} words · ~{result.estimatedSeconds}s spoken
+                  </span>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await navigator.clipboard.writeText(result.rewrittenScript).catch(() => {});
+                      setCopied(true);
+                      setTimeout(() => setCopied(false), 1600);
+                    }}
+                    className="inline-flex items-center gap-1 font-sans font-medium hover:text-[#18171C] dark:hover:text-white"
+                  >
+                    {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                    <span>{copied ? 'Copied' : 'Copy'}</span>
+                  </button>
+                </div>
+
+                <p className="text-[15px] leading-relaxed whitespace-pre-line text-[#18171C] dark:text-white">
+                  {result.rewrittenScript}
+                </p>
+
+                {result.improvements.length > 0 && (
+                  <div className="rounded-xl bg-[#F4EEFB] dark:bg-[#241D38] p-3.5 space-y-1">
+                    <span className="text-xs font-semibold text-[#663BF4] dark:text-purple-300 block">
+                      Refinements Applied
+                    </span>
+                    <ul className="text-xs space-y-1 text-[#4A435E] dark:text-purple-100/80 list-disc pl-4">
+                      {result.improvements.map((imp, i) => (
+                        <li key={i}>{imp}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="flex-1 flex flex-col items-center justify-center text-center px-6 py-10 text-[#736C85] dark:text-purple-200/65">
+                <Wand2 className="w-10 h-10 mb-3 text-[#8C66FF]" />
+                <p className="text-sm font-medium">
+                  Choose a writing style and click Refine Script to transform notes into natural spoken dialogue.
+                </p>
+              </div>
+            )}
+
+            {result && (
+              <div className="pt-4 mt-4 border-t border-[#EAE1D5] dark:border-[#2A223E] flex flex-wrap items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => generateSpeech(result.rewrittenScript)}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-semibold bg-[#6E41F7] text-white hover:opacity-90 transition-opacity whitespace-nowrap"
+                >
+                  <Volume2 className="w-3.5 h-3.5" />
+                  <span>Speak Script</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTtsText(result.rewrittenScript);
+                    navigate('tts');
+                  }}
+                  className="px-4 py-2 rounded-full text-xs font-semibold border border-[#E2DAD0] dark:border-[#342B4B] hover:bg-[#EFE8DD] dark:hover:bg-[#241E35] transition-colors whitespace-nowrap"
+                >
+                  Send to Text to Speech →
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+
+        <InlineAudioPlayerCard />
+      </main>
+
+      <SiteFooter />
+    </div>
+  );
+}
+
+export function VoiceLibraryPage({theme, onToggleTheme}: PageProps) {
+  const {
+    selectedVoiceId,
+    setSelectedVoiceId,
+    apiConfigured,
+    controls,
+    generateSpeech,
+    loadAudioIntoPlayer,
+    navigate,
+  } = useStudio();
+
+  const [voiceFilterLang, setVoiceFilterLang] = useState('all');
+  const [previewingId, setPreviewingId] = useState<string | null>(null);
+
+  const filteredVoices = useMemo(() => {
+    if (voiceFilterLang === 'all') return VOICE_PERSONAS;
+    return VOICE_PERSONAS.filter((v) => v.languages.includes(voiceFilterLang));
+  }, [voiceFilterLang]);
+
+  const handlePreview = async (voiceId: string) => {
+    const persona = VOICE_PERSONAS.find((v) => v.id === voiceId);
+    if (!persona) return;
+    setSelectedVoiceId(persona.id);
+    const previewLang = persona.languages[0] || 'en';
+    const langObj =
+      SUPPORTED_LANGUAGES.find((l) => l.code === previewLang) || SUPPORTED_LANGUAGES[0];
+
+    setPreviewingId(persona.id);
+    if (apiConfigured) {
+      await generateSpeech(persona.sampleLine, previewLang, persona.id);
+    } else {
+      await loadAudioIntoPlayer(
+        {
+          id: `preview_${persona.id}`,
+          text: persona.sampleLine,
+          voiceId: persona.id,
+          language: previewLang,
+          bcp47: langObj.bcp47,
+          mode: 'openrouter-prosody',
+          segments: [{text: persona.sampleLine, pauseAfterMs: 300, emphasis: 'normal'}],
+          controls: {...controls},
+          createdAt: Date.now(),
+        },
+        true,
+      );
+    }
+    setPreviewingId(null);
+  };
+
+  return (
+    <div className="min-h-screen flex flex-col bg-[#FAF6F0] dark:bg-[#0E0C15] text-[#18171C] dark:text-[#F4F1FA]">
+      <SubpageHero
+        badge="Voice Library"
+        titleLead="Explore diverse"
+        titleAccent="speaking personas."
+        subtitle="Audition curated vocal styles for explainers, podcasts, multilingual courses, and creative storytelling."
+        theme={theme}
+        onToggleTheme={onToggleTheme}
+      />
+
+      <main className="flex-1 max-w-6xl w-full mx-auto px-6 py-10 space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <p className="text-sm font-medium text-[#5A546B] dark:text-purple-200/75">
+            Showing {filteredVoices.length} studio voice personas
+          </p>
+          <select
+            aria-label="Filter voices by language"
+            value={voiceFilterLang}
+            onChange={(e) => setVoiceFilterLang(e.target.value)}
+            className="rounded-xl border border-[#E4DBD0] dark:border-[#342B4B] bg-[#FDFBF7] dark:bg-[#171324] px-3.5 py-2 text-xs font-semibold"
+          >
+            <option value="all">All Languages</option>
+            {SUPPORTED_LANGUAGES.map((l) => (
+              <option key={l.code} value={l.code}>
+                {l.name}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
+          {filteredVoices.map((voice) => {
+            const selected = voice.id === selectedVoiceId;
+            const isPreviewing = previewingId === voice.id;
+            return (
+              <div
+                key={voice.id}
+                className={`rounded-[22px] p-5 border flex flex-col justify-between transition-all ${
+                  selected
+                    ? 'bg-[#F5EFFF] dark:bg-[#261D42] border-[#7448FA] shadow-md'
+                    : 'bg-[#FDFBF7] dark:bg-[#171324] border-[#EAE1D5] dark:border-[#2C2442] hover:border-[#C5B1FA]'
+                }`}
+              >
+                <div className="space-y-3">
+                  <div className="flex items-center gap-3">
+                    <div
+                      className="w-10 h-10 rounded-xl flex items-center justify-center text-white font-display font-bold text-base shrink-0"
+                      style={{backgroundColor: voice.avatarColor}}
+                    >
+                      {voice.name[0]}
+                    </div>
+                    <div>
+                      <h3 className="font-bold text-base font-display">{voice.name}</h3>
+                      <p className="text-xs text-[#686178] dark:text-purple-200/70">
+                        {voice.role}
+                      </p>
+                    </div>
+                  </div>
+
+                  <p className="text-xs text-[#4C475C] dark:text-purple-100/80 leading-relaxed">
+                    {voice.tone} · {voice.accent}
+                  </p>
+
+                  <p className="text-xs italic text-[#6D6580] dark:text-purple-200/65 line-clamp-3">
+                    "{voice.sampleLine}"
+                  </p>
+
+                  <div className="text-[11px] text-[#6B647C] dark:text-purple-200/70">
+                    {voice.bestFor.join(' · ')}
+                  </div>
+                </div>
+
+                <div className="pt-4 mt-4 border-t border-[#EAE1D5] dark:border-[#2D2543] flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handlePreview(voice.id)}
+                    disabled={isPreviewing}
+                    className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 rounded-full text-xs font-semibold bg-[#EFE8DD] dark:bg-[#27203B] hover:bg-[#E7DDF9] dark:hover:bg-[#342A50] transition-colors whitespace-nowrap"
+                  >
+                    {isPreviewing ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Play className="w-3.5 h-3.5" />
+                    )}
+                    <span>Preview</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedVoiceId(voice.id);
+                      navigate('tts');
+                    }}
+                    className={`flex-1 py-2 rounded-full text-xs font-semibold transition-colors whitespace-nowrap ${
+                      selected
+                        ? 'bg-[#6E41F7] text-white'
+                        : 'bg-[#1B1A1F] dark:bg-[#6E41F7]/85 text-white hover:opacity-90'
+                    }`}
+                  >
+                    {selected ? 'Selected' : 'Use Voice'}
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        <InlineAudioPlayerCard />
+      </main>
+
+      <SiteFooter />
+    </div>
+  );
+}
