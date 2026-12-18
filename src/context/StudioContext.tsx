@@ -831,7 +831,7 @@ export function StudioProvider({children}: {children: React.ReactNode}) {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            'X-Requested-With': 'sonixx-studio',
+            'X-Requested-With': 'sonnixx-studio',
           },
           body: JSON.stringify({
             text: clean,
@@ -970,7 +970,7 @@ export function StudioProvider({children}: {children: React.ReactNode}) {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
-              'X-Requested-With': 'sonixx-studio',
+              'X-Requested-With': 'sonnixx-studio',
             },
             body: JSON.stringify({
               text: targetAudio.text,
@@ -1017,7 +1017,7 @@ export function StudioProvider({children}: {children: React.ReactNode}) {
           format === 'wav'
             ? encodeAudioBufferToWav(processedBuffer)
             : encodeAudioBufferToMp3(processedBuffer);
-        triggerBlobDownload(blob, `sonixx-${targetAudio.voiceId}-${targetAudio.language}.${format}`);
+        triggerBlobDownload(blob, `sonnixx-${targetAudio.voiceId}-${targetAudio.language}.${format}`);
         setExportNoticeByScope((prev) => ({
           ...prev,
           [scope]: `Downloaded ${format.toUpperCase()} audio successfully.`,

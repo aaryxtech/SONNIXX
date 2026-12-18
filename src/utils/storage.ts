@@ -1,15 +1,23 @@
 import type {HistoryItem, SpeechControls} from '../types/studio';
 
-const HISTORY_KEY = 'sonixx_studio_history_v1';
-const THEME_KEY = 'sonixx_theme_v1';
-const CONTROLS_KEY = 'sonixx_speech_controls_v1';
-const MODELS_KEY = 'sonixx_openrouter_models_v1';
+const HISTORY_KEY = 'sonnixx_studio_history_v1';
+const THEME_KEY = 'sonnixx_theme_v1';
+const CONTROLS_KEY = 'sonnixx_speech_controls_v1';
+const MODELS_KEY = 'sonnixx_openrouter_models_v1';
+const LEGACY_PREFIX = 'sonixx_';
 const MAX_HISTORY_ITEMS = 30;
 const MAX_STORAGE_BYTES = 2_400_000;
 
+function readStorageWithLegacy(key: string): string | null {
+  const value = localStorage.getItem(key);
+  if (value !== null) return value;
+  const legacyKey = key.replace(/^sonnixx_/, LEGACY_PREFIX);
+  return localStorage.getItem(legacyKey);
+}
+
 export function loadModelPreferences(): {textModel: string; audioModel: string} {
   try {
-    const raw = localStorage.getItem(MODELS_KEY);
+    const raw = readStorageWithLegacy(MODELS_KEY);
     if (!raw) {
       return {
         textModel: 'openai/gpt-4o-mini',
@@ -45,7 +53,7 @@ export function saveModelPreferences(textModel: string, audioModel: string): voi
 
 export function loadThemePreference(): 'light' | 'dark' {
   try {
-    const saved = localStorage.getItem(THEME_KEY);
+    const saved = readStorageWithLegacy(THEME_KEY);
     if (saved === 'dark' || saved === 'light') {
       return saved;
     }
@@ -65,7 +73,7 @@ export function saveThemePreference(theme: 'light' | 'dark'): void {
 
 export function loadSpeechControls(): SpeechControls {
   try {
-    const raw = localStorage.getItem(CONTROLS_KEY);
+    const raw = readStorageWithLegacy(CONTROLS_KEY);
     if (!raw) return {speed: 1.0, pitch: 1.0, pauseStrength: 'natural'};
     const parsed = JSON.parse(raw) as Partial<SpeechControls>;
     return {
@@ -99,7 +107,7 @@ export function saveSpeechControls(controls: SpeechControls): void {
 
 export function loadHistory(): HistoryItem[] {
   try {
-    const raw = localStorage.getItem(HISTORY_KEY);
+    const raw = readStorageWithLegacy(HISTORY_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
@@ -156,6 +164,7 @@ export function saveHistory(items: HistoryItem[]): HistoryItem[] {
 export function clearHistoryStorage(): void {
   try {
     localStorage.removeItem(HISTORY_KEY);
+    localStorage.removeItem(HISTORY_KEY.replace(/^sonnixx_/, LEGACY_PREFIX));
   } catch {
     // Ignore storage access errors
   }

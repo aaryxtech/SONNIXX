@@ -124,7 +124,7 @@ export function SiteHeader({
         >
           <SonixxLogoMark className="w-8 h-8" />
           <span className="font-display font-extrabold text-[22px] tracking-tight text-[#17161B] dark:text-white">
-            SONIXX
+            SONNIXX
           </span>
         </button>
 
@@ -556,7 +556,7 @@ export function SiteFooter() {
             >
               <SonixxLogoMark className="w-7 h-7" />
               <span className="font-display font-extrabold text-xl tracking-tight text-[#17161B] dark:text-white">
-                SONIXX
+                SONNIXX
               </span>
             </button>
             <p className="text-xs text-[#645D75] dark:text-purple-200/75">
@@ -717,7 +717,7 @@ export function SiteFooter() {
 
         <div className="pt-5 pb-6 sm:pb-0 pr-28 sm:pr-36 border-t border-[#E4DAF4] dark:border-[#2C2344] flex items-center justify-between">
           <p className="text-xs text-[#6B647D] dark:text-purple-200/65">
-            © 2026 SONIXX. All rights reserved.
+            © 2026 SONNIXX. All rights reserved.
           </p>
         </div>
       </div>

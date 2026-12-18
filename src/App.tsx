@@ -253,7 +253,7 @@ function HomePage({
         </div>
       </section>
 
-      {/* WHY SONIXX FEATURE SHOWCASE */}
+      {/* WHY SONNIXX FEATURE SHOWCASE */}
       <section className="pb-16 sm:pb-20">
         <div className="max-w-6xl mx-auto px-6">
           <div className="relative rounded-[28px] bg-gradient-to-br from-[#F4EEFB] via-[#F5EFFB] to-[#F8F2FA] dark:from-[#1A1529] dark:via-[#1C172D] dark:to-[#201A34] border border-[#E6DBF5] dark:border-[#31284D] p-7 sm:p-10 shadow-sm overflow-hidden">
@@ -266,7 +266,7 @@ function HomePage({
               <div className="lg:col-span-5 space-y-4">
                 <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#EAE0FA] dark:bg-[#2C234B] text-[#693CF7] dark:text-purple-300 text-xs font-semibold">
                   <Sparkles className="w-3 h-3" />
-                  <span>Why Sonixx?</span>
+                  <span>Why Sonnixx?</span>
                 </div>
 
                 <h2 className="font-display font-extrabold text-3xl sm:text-[34px] leading-[1.12] tracking-tight text-[#17161B] dark:text-white text-balance">

@@ -49,7 +49,7 @@ export function SpeechControlsPage({theme, onToggleTheme}: PageProps) {
         badge="Speech Controls"
         titleLead="Adjust speed, pitch,"
         titleAccent="and natural pauses."
-        subtitle="Fine-tune vocal delivery cadence across every SONIXX tool. Settings are saved automatically in your browser."
+        subtitle="Fine-tune vocal delivery cadence across every SONNIXX tool. Settings are saved automatically in your browser."
         theme={theme}
         onToggleTheme={onToggleTheme}
       />
@@ -759,7 +759,7 @@ export function InfoSubPage({
   return (
     <div className="min-h-screen flex flex-col bg-[#FAF6F0] dark:bg-[#0E0C15] text-[#18171C] dark:text-[#F4F1FA]">
       <SubpageHero
-        badge="SONIXX"
+        badge="SONNIXX"
         titleLead={page.title}
         titleAccent=""
         subtitle={page.subtitle}

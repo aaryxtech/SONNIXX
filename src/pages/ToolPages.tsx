@@ -309,7 +309,7 @@ export function MultiLanguagePage({theme, onToggleTheme}: PageProps) {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'X-Requested-With': 'sonixx-studio',
+          'X-Requested-With': 'sonnixx-studio',
         },
         body: JSON.stringify({
           text: clean,
@@ -597,7 +597,7 @@ export function ScriptWriterPage({theme, onToggleTheme}: PageProps) {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'X-Requested-With': 'sonixx-studio',
+          'X-Requested-With': 'sonnixx-studio',
         },
         body: JSON.stringify({
           text: clean,

@@ -6,56 +6,56 @@ export const SUPPORTED_LANGUAGES: LanguageOption[] = [
     name: 'English',
     nativeName: 'English',
     bcp47: 'en-US',
-    samplePhrase: 'Welcome to Sonixx, where every word finds a natural voice.',
+    samplePhrase: 'Welcome to Sonnixx, where every word finds a natural voice.',
   },
   {
     code: 'hi',
     name: 'Hindi',
     nativeName: 'हिन्दी',
     bcp47: 'hi-IN',
-    samplePhrase: 'सोनिक्स में आपका स्वागत है, जहाँ हर शब्द को स्वाभाविक आवाज़ मिलती है।',
+    samplePhrase: 'सोन्निक्स में आपका स्वागत है, जहाँ हर शब्द को स्वाभाविक आवाज़ मिलती है।',
   },
   {
     code: 'ja',
     name: 'Japanese',
     nativeName: '日本語',
     bcp47: 'ja-JP',
-    samplePhrase: 'ソニックスへようこそ。すべての言葉に自然な声を届けます。',
+    samplePhrase: 'ソンニックスへようこそ。すべての言葉に自然な声を届けます。',
   },
   {
     code: 'ko',
     name: 'Korean',
     nativeName: '한국어',
     bcp47: 'ko-KR',
-    samplePhrase: '소닉스에 오신 것을 환영합니다. 모든 단어에 자연스러운 목소리를 담습니다.',
+    samplePhrase: '손닉스에 오신 것을 환영합니다. 모든 단어에 자연스러운 목소리를 담습니다.',
   },
   {
     code: 'es',
     name: 'Spanish',
     nativeName: 'Español',
     bcp47: 'es-ES',
-    samplePhrase: 'Bienvenido a Sonixx, donde cada palabra cobra una voz natural.',
+    samplePhrase: 'Bienvenido a Sonnixx, donde cada palabra cobra una voz natural.',
   },
   {
     code: 'fr',
     name: 'French',
     nativeName: 'Français',
     bcp47: 'fr-FR',
-    samplePhrase: 'Bienvenue sur Sonixx, où chaque mot trouve une voix naturelle.',
+    samplePhrase: 'Bienvenue sur Sonnixx, où chaque mot trouve une voix naturelle.',
   },
   {
     code: 'de',
     name: 'German',
     nativeName: 'Deutsch',
     bcp47: 'de-DE',
-    samplePhrase: 'Willkommen bei Sonixx, wo jedes Wort eine natürliche Stimme erhält.',
+    samplePhrase: 'Willkommen bei Sonnixx, wo jedes Wort eine natürliche Stimme erhält.',
   },
   {
     code: 'pt',
     name: 'Portuguese',
     nativeName: 'Português',
     bcp47: 'pt-BR',
-    samplePhrase: 'Bem-vindo ao Sonixx, onde cada palavra ganha uma voz natural.',
+    samplePhrase: 'Bem-vindo ao Sonnixx, onde cada palavra ganha uma voz natural.',
   },
   {
     code: 'ar',
@@ -69,35 +69,35 @@ export const SUPPORTED_LANGUAGES: LanguageOption[] = [
     name: 'Mandarin',
     nativeName: '中文',
     bcp47: 'zh-CN',
-    samplePhrase: '欢迎来到 Sonixx，让每一个文字都拥有自然的声音。',
+    samplePhrase: '欢迎来到 Sonnixx，让每一个文字都拥有自然的声音。',
   },
   {
     code: 'ta',
     name: 'Tamil',
     nativeName: 'தமிழ்',
     bcp47: 'ta-IN',
-    samplePhrase: 'சோனிக்ஸிற்கு வரவேற்கிறோம், ஒவ்வொரு வார்த்தைக்கும் இயல்பான குரல்.',
+    samplePhrase: 'சோன்னிக்ஸிற்கு வரவேற்கிறோம், ஒவ்வொரு வார்த்தைக்கும் இயல்பான குரல்.',
   },
   {
     code: 'te',
     name: 'Telugu',
     nativeName: 'తెలుగు',
     bcp47: 'te-IN',
-    samplePhrase: 'సోనిక్స్‌కు స్వాగతం, ప్రతి పదానికి సహజమైన స్వరం.',
+    samplePhrase: 'సోన్నిక్స్‌కు స్వాగతం, ప్రతి పదానికి సహజమైన స్వరం.',
   },
   {
     code: 'bn',
     name: 'Bengali',
     nativeName: 'বাংলা',
     bcp47: 'bn-IN',
-    samplePhrase: 'সনিক্সে স্বাগতম, যেখানে প্রতিটি শব্দ পায় স্বাভাবিক কণ্ঠস্বর।',
+    samplePhrase: 'সন্নিক্সে স্বাগতম, যেখানে প্রতিটি শব্দ পায় স্বাভাবিক কণ্ঠস্বর।',
   },
   {
     code: 'it',
     name: 'Italian',
     nativeName: 'Italiano',
     bcp47: 'it-IT',
-    samplePhrase: 'Benvenuto su Sonixx, dove ogni parola trova una voce naturale.',
+    samplePhrase: 'Benvenuto su Sonnixx, dove ogni parola trova una voce naturale.',
   },
 ];
 
@@ -236,7 +236,7 @@ export const SPEAKING_STYLES: Array<{id: SpeakingStyle; label: string; hint: str
 export const QUICK_SAMPLE_PROMPTS = [
   {
     label: 'Product Launch',
-    text: 'Meet Sonixx — a complete AI voice studio built to help creators translate, refine, and voice every story without barriers.',
+    text: 'Meet Sonnixx — a complete AI voice studio built to help creators translate, refine, and voice every story without barriers.',
   },
   {
     label: 'Podcast Intro',
@@ -253,21 +253,21 @@ export const INFO_PAGES: Record<
   {title: string; subtitle: string; sections: Array<{heading: string; body: string}>}
 > = {
   about: {
-    title: 'About SONIXX',
+    title: 'About SONNIXX',
     subtitle: 'Give Every Word a Voice.',
     sections: [
       {
         heading: 'Our Mission',
-        body: 'SONIXX is an AI voice studio crafted to remove barriers between written ideas and natural spoken expression. Whether you are localizing lessons across Hindi, Japanese, Korean, and English, polishing a rough draft into spoken prose, or exporting clean audio for a project, everything lives in one calm workspace.',
+        body: 'SONNIXX is an AI voice studio crafted to remove barriers between written ideas and natural spoken expression. Whether you are localizing lessons across Hindi, Japanese, Korean, and English, polishing a rough draft into spoken prose, or exporting clean audio for a project, everything lives in one calm workspace.',
       },
       {
         heading: 'Privacy-First Local Workspace',
-        body: 'SONIXX requires no user account or login. Your scripts, translations, and generated audio history stay directly inside your browser local storage, while AI requests are routed securely through our server proxy so API credentials are never exposed to the browser.',
+        body: 'SONNIXX requires no user account or login. Your scripts, translations, and generated audio history stay directly inside your browser local storage, while AI requests are routed securely through our server proxy so API credentials are never exposed to the browser.',
       },
     ],
   },
   blog: {
-    title: 'SONIXX Journal',
+    title: 'SONNIXX Journal',
     subtitle: 'Notes on spoken scriptwriting, multilingual clarity, and audio craft.',
     sections: [
       {
@@ -280,7 +280,7 @@ export const INFO_PAGES: Record<
       },
       {
         heading: 'Speaking Across 14+ Languages',
-        body: 'Direct word-for-word translation rarely sounds natural aloud. SONIXX Multi-Language adapts idioms and sentence cadence into spoken-ready phrasing with pronunciation guides.',
+        body: 'Direct word-for-word translation rarely sounds natural aloud. SONNIXX Multi-Language adapts idioms and sentence cadence into spoken-ready phrasing with pronunciation guides.',
       },
     ],
   },
@@ -308,7 +308,7 @@ export const INFO_PAGES: Record<
     sections: [
       {
         heading: 'Zero Account & Local Storage',
-        body: 'SONIXX does not require sign-up or store personal profiles in external databases. Your voice history, theme preference, and speech control settings remain solely in your browser localStorage and can be cleared at any time.',
+        body: 'SONNIXX does not require sign-up or store personal profiles in external databases. Your voice history, theme preference, and speech control settings remain solely in your browser localStorage and can be cleared at any time.',
       },
       {
         heading: 'Server-Side API Security',
@@ -322,7 +322,7 @@ export const INFO_PAGES: Record<
     sections: [
       {
         heading: 'Creative Use',
-        body: 'You are responsible for ensuring you have rights to the scripts you transform and translate in SONIXX. Do not use generated voices to impersonate real individuals without consent or create deceptive content.',
+        body: 'You are responsible for ensuring you have rights to the scripts you transform and translate in SONNIXX. Do not use generated voices to impersonate real individuals without consent or create deceptive content.',
       },
       {
         heading: 'Service Availability',

@@ -323,7 +323,7 @@ function rateLimitMiddleware(req: Request, res: Response, next: NextFunction) {
 }
 
 function studioGuardMiddleware(req: Request, res: Response, next: NextFunction) {
-  if (req.headers['x-requested-with'] !== 'sonixx-studio') {
+  if (req.headers['x-requested-with'] !== 'sonnixx-studio') {
     res.status(403).json({error: 'Missing required studio request header.'});
     return;
   }
@@ -343,14 +343,14 @@ async function callOpenRouter(
   const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
   try {
-    const appOrigin = process.env.APP_URL || 'https://sonixx.studio';
+    const appOrigin = process.env.APP_URL || 'https://sonnixx.studio';
     const response = await fetch(OPENROUTER_API_URL, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${apiKey}`,
         'Content-Type': 'application/json',
         'HTTP-Referer': appOrigin,
-        'X-Title': 'SONIXX AI Voice Studio',
+        'X-Title': 'SONNIXX AI Voice Studio',
       },
       body: JSON.stringify(payload),
       signal: controller.signal,
@@ -403,14 +403,14 @@ async function callOpenRouterAudioStream(
   const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
   try {
-    const appOrigin = process.env.APP_URL || 'https://sonixx.studio';
+    const appOrigin = process.env.APP_URL || 'https://sonnixx.studio';
     const response = await fetch(OPENROUTER_API_URL, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${apiKey}`,
         'Content-Type': 'application/json',
         'HTTP-Referer': appOrigin,
-        'X-Title': 'SONIXX AI Voice Studio',
+        'X-Title': 'SONNIXX AI Voice Studio',
       },
       body: JSON.stringify({...payload, stream: true}),
       signal: controller.signal,
@@ -704,7 +704,7 @@ async function startServer() {
           messages: [
             {
               role: 'system',
-              content: `You are SONIXX ${voiceInfo.gender} voice talent "${voiceInfo.name}" (${voiceInfo.persona}). Speak the user's exact words aloud as a ${voiceInfo.gender} speaker in ${languageInfo.name} with ${pauseStrength} pauses and natural human warmth. Do not add commentary or extra phrases; only perform the exact provided script.`,
+              content: `You are SONNIXX ${voiceInfo.gender} voice talent "${voiceInfo.name}" (${voiceInfo.persona}). Speak the user's exact words aloud as a ${voiceInfo.gender} speaker in ${languageInfo.name} with ${pauseStrength} pauses and natural human warmth. Do not add commentary or extra phrases; only perform the exact provided script.`,
             },
             {
               role: 'user',
@@ -963,7 +963,7 @@ async function startServer() {
     };
 
     const systemPrompt = [
-      'You are SONIXX AI Script Writer.',
+      'You are SONNIXX AI Script Writer.',
       taskInstructions[task],
       'Respond strictly with valid JSON only, matching:',
       '{"rewrittenScript":"the ready-to-speak script","improvements":["short bullet 1","short bullet 2","short bullet 3"]}',
@@ -1040,11 +1040,11 @@ async function startServer() {
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`SONIXX server listening on http://0.0.0.0:${PORT}`);
+    console.log(`SONNIXX server listening on http://0.0.0.0:${PORT}`);
   });
 }
 
 startServer().catch((err) => {
-  console.error('Failed to start SONIXX server:', err instanceof Error ? err.message : 'Unknown error');
+  console.error('Failed to start SONNIXX server:', err instanceof Error ? err.message : 'Unknown error');
   process.exit(1);
 });
