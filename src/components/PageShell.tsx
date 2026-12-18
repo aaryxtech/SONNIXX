@@ -1,4 +1,4 @@
-import React, {useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {
   ArrowLeft,
   Download,
@@ -11,7 +11,7 @@ import {
   Sun,
   X,
 } from 'lucide-react';
-import {VOICE_PERSONAS} from '../data/studioData';
+import {findVoicePersona} from '../data/studioData';
 import {useStudio} from '../context/StudioContext';
 import type {AudioScope, PageRoute} from '../types/studio';
 import {
@@ -108,6 +108,27 @@ export function SiteHeader({
 }) {
   const {route, navigate} = useStudio();
   const [menuExpanded, setMenuExpanded] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!menuExpanded) return;
+    const handlePointerDown = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setMenuExpanded(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setMenuExpanded(false);
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [menuExpanded]);
 
   const handleNav = (target: PageRoute) => {
     setMenuExpanded(false);
@@ -115,7 +136,7 @@ export function SiteHeader({
   };
 
   return (
-    <div className="relative z-20">
+    <div ref={containerRef} className="relative z-40">
       <header className="max-w-6xl mx-auto px-6 pt-5 pb-3 flex items-center justify-between gap-8">
         <button
           type="button"
@@ -149,13 +170,13 @@ export function SiteHeader({
         </div>
       </header>
 
-      {/* In-flow Expandable Navigation Panel (Not a floating modal) */}
+      {/* Floating Navigation Dropdown */}
       {menuExpanded && (
         <nav
           aria-label="Full site navigation"
-          className="max-w-6xl mx-auto px-6 pb-4"
+          className="absolute inset-x-0 top-full z-50 max-w-6xl mx-auto px-6 pt-1 flex justify-end pointer-events-none"
         >
-          <div className="rounded-2xl bg-[#FDFBF7] dark:bg-[#171324] border border-[#EAE1D5] dark:border-[#2C2442] p-5 shadow-sm grid grid-cols-1 md:grid-cols-3 gap-6">
+          <div className="pointer-events-auto w-full md:w-[620px] rounded-2xl bg-[#FDFBF7]/95 dark:bg-[#171324]/95 backdrop-blur-md border border-[#E5DAF5] dark:border-[#352B52] p-5 shadow-[0_20px_50px_-12px_rgba(32,18,72,0.24)] dark:shadow-[0_24px_56px_-12px_rgba(0,0,0,0.65)] grid grid-cols-1 sm:grid-cols-2 gap-6">
             <div>
               <p className="text-xs font-bold text-[#6E41F7] dark:text-purple-300 mb-2">
                 Core Tools
@@ -199,37 +220,6 @@ export function SiteHeader({
                 ))}
               </div>
             </div>
-
-            <div>
-              <p className="text-xs font-bold text-[#6E41F7] dark:text-purple-300 mb-2">
-                Pages & Info
-              </p>
-              <div className="grid grid-cols-2 gap-1.5">
-                {(
-                  [
-                    {route: 'home', label: 'Home'},
-                    {route: 'about', label: 'About'},
-                    {route: 'blog', label: 'Blog'},
-                    {route: 'help', label: 'Help Center'},
-                    {route: 'privacy', label: 'Privacy Policy'},
-                    {route: 'terms', label: 'Terms of Service'},
-                  ] as Array<{route: PageRoute; label: string}>
-                ).map((item) => (
-                  <button
-                    key={item.route}
-                    type="button"
-                    onClick={() => handleNav(item.route)}
-                    className={`text-left px-3 py-2 rounded-xl text-sm font-medium transition-colors ${
-                      route === item.route
-                        ? 'bg-[#EFE7FC] dark:bg-[#2B204B] text-[#693CF7] dark:text-purple-200 font-semibold'
-                        : 'hover:bg-[#F3ECE2] dark:hover:bg-[#241E36]'
-                    }`}
-                  >
-                    {item.label}
-                  </button>
-                ))}
-              </div>
-            </div>
           </div>
         </nav>
       )}
@@ -255,7 +245,7 @@ export function SubpageHero({
   const {route, navigate} = useStudio();
 
   return (
-    <div className="relative overflow-hidden border-b border-[#EFE8DC] dark:border-[#241D36]">
+    <div className="relative z-20 border-b border-[#EFE8DC] dark:border-[#241D36]">
       <div
         className="pointer-events-none absolute inset-0 dark:hidden"
         style={{
@@ -357,8 +347,7 @@ export function InlineAudioPlayerCard({scope = 'global'}: {scope?: AudioScope}) 
   const exportNotice = getExportNotice(scope);
 
   const progressRatio = duration > 0 ? Math.min(1, currentTime / duration) : 0;
-  const activeVoice =
-    VOICE_PERSONAS.find((v) => v.id === scopedAudio?.voiceId) || VOICE_PERSONAS[0];
+  const activeVoice = findVoicePersona(scopedAudio?.voiceId);
 
   return (
     <div className="rounded-[24px] bg-gradient-to-br from-[#F4EEFB] via-[#F5EFFB] to-[#F8F2FA] dark:from-[#1A1529] dark:via-[#1C172D] dark:to-[#201A34] border border-[#E6DBF5] dark:border-[#31284D] p-4 sm:p-6 shadow-sm space-y-4">

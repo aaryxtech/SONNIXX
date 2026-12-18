@@ -102,17 +102,18 @@ export const SUPPORTED_LANGUAGES: LanguageOption[] = [
 ];
 
 export const VOICE_PERSONAS: VoicePersona[] = [
+  // English (en)
   {
     id: 'aria',
     name: 'Aria',
     role: 'Studio Narrator',
-    accent: 'Neutral Warm',
+    accent: 'US Warm',
     tone: 'Clear & Expressive',
     bestFor: ['Product Demos', 'Explainers', 'Audiobooks'],
-    languages: ['en', 'es', 'fr'],
+    languages: ['en'],
     sampleLine:
       'Words carry emotion when the pacing breathes. Let us shape your script into clear, lifelike speech.',
-    defaultPitch: 1.04,
+    defaultPitch: 1.0,
     defaultRate: 1.0,
     genderHint: 'female',
     avatarColor: '#6E41F7',
@@ -121,43 +122,43 @@ export const VOICE_PERSONAS: VoicePersona[] = [
     id: 'marcus',
     name: 'Marcus',
     role: 'Podcast Host',
-    accent: 'Deep Studio',
+    accent: 'US Deep Studio',
     tone: 'Grounded & Resonant',
     bestFor: ['Podcasts', 'Documentaries', 'Tech Briefings'],
-    languages: ['en', 'de'],
+    languages: ['en'],
     sampleLine:
       'Welcome back to the studio. Today we are breaking down how natural cadence transforms written ideas.',
-    defaultPitch: 0.86,
-    defaultRate: 0.97,
+    defaultPitch: 1.0,
+    defaultRate: 0.98,
     genderHint: 'male',
     avatarColor: '#4B36B8',
   },
   {
-    id: 'kaori',
-    name: 'Kaori',
-    role: 'Multilingual Presenter',
-    accent: 'Tokyo / Global',
-    tone: 'Bright & Crisp',
-    bestFor: ['Tutorials', 'Japanese & Korean', 'App Walkthroughs'],
-    languages: ['ja', 'ko', 'en'],
+    id: 'neerja',
+    name: 'Neerja',
+    role: 'Expressive Educator',
+    accent: 'Indian English',
+    tone: 'Warm & Articulate',
+    bestFor: ['Tutorials', 'Courses', 'Presentations'],
+    languages: ['en'],
     sampleLine:
-      'From Tokyo to Seoul to New York, your message sounds effortless across every language.',
-    defaultPitch: 1.12,
-    defaultRate: 1.02,
+      'Clear delivery turns complex lessons into effortless conversations listeners actually enjoy.',
+    defaultPitch: 1.0,
+    defaultRate: 1.0,
     genderHint: 'female',
     avatarColor: '#8B5CF6',
   },
   {
     id: 'arjun',
     name: 'Arjun',
-    role: 'Bilingual Storyteller',
-    accent: 'Indian English / Hindi',
+    role: 'Conversational Host',
+    accent: 'Indian English',
     tone: 'Calm & Assured',
-    bestFor: ['Hindi & English', 'Courses', 'Narration'],
-    languages: ['hi', 'en', 'ta', 'bn'],
+    bestFor: ['Courses', 'Interviews', 'Narration'],
+    languages: ['en'],
     sampleLine:
-      'Great storytelling connects cultures. Whether in Hindi or English, clarity always comes first.',
-    defaultPitch: 0.92,
+      'Great storytelling connects people everywhere. Clarity and natural warmth always come first.',
+    defaultPitch: 1.0,
     defaultRate: 0.98,
     genderHint: 'male',
     avatarColor: '#5B3DF5',
@@ -166,63 +167,506 @@ export const VOICE_PERSONAS: VoicePersona[] = [
     id: 'sofia',
     name: 'Sofia',
     role: 'Creative Storyteller',
-    accent: 'Mediterranean Warm',
+    accent: 'US Soft Studio',
     tone: 'Melodic & Inviting',
-    bestFor: ['Brand Stories', 'Travel', 'Spanish & Italian'],
-    languages: ['es', 'it', 'pt', 'en'],
+    bestFor: ['Brand Stories', 'Wellness', 'Narration'],
+    languages: ['en'],
     sampleLine:
       'Every pause adds texture to the story, giving your listeners room to imagine the scene.',
-    defaultPitch: 1.06,
+    defaultPitch: 1.0,
     defaultRate: 0.99,
     genderHint: 'female',
     avatarColor: '#7C4DFF',
   },
   {
-    id: 'minho',
-    name: 'Min-ho',
-    role: 'Documentary Voice',
-    accent: 'Seoul / Crisp',
-    tone: 'Focused & Modern',
-    bestFor: ['Korean', 'News Briefs', 'Product Launches'],
-    languages: ['ko', 'en', 'ja'],
+    id: 'devon',
+    name: 'Devon',
+    role: 'Creator & Short-Form',
+    accent: 'US Crisp Studio',
+    tone: 'Energetic & Friendly',
+    bestFor: ['Reels', 'YouTube Intros', 'Ads'],
+    languages: ['en'],
     sampleLine:
-      'Precision matters in modern audio. Every sentence lands cleanly with balanced rhythm.',
-    defaultPitch: 0.94,
-    defaultRate: 1.01,
+      'Ready to turn rough notes into a crisp voiceover in seconds? Let us hit record.',
+    defaultPitch: 1.0,
+    defaultRate: 1.04,
+    genderHint: 'male',
+    avatarColor: '#6366F1',
+  },
+
+  // Hindi (hi)
+  {
+    id: 'hi_swara',
+    name: 'Swara',
+    role: 'Hindi Studio Narrator',
+    accent: 'Hindi Native',
+    tone: 'Warm & Expressive',
+    bestFor: ['Stories', 'Explainers', 'Courses'],
+    languages: ['hi'],
+    sampleLine:
+      'सोन्निक्स में आपका स्वागत है। सही लय और सहज विराम के साथ हर शब्द जीवंत हो उठता है।',
+    defaultPitch: 1.0,
+    defaultRate: 1.0,
+    genderHint: 'female',
+    avatarColor: '#6E41F7',
+  },
+  {
+    id: 'hi_madhur',
+    name: 'Madhur',
+    role: 'Hindi Podcast Host',
+    accent: 'Hindi Native',
+    tone: 'Calm & Resonant',
+    bestFor: ['Podcasts', 'News', 'Documentaries'],
+    languages: ['hi'],
+    sampleLine:
+      'नमस्ते दोस्तों, आज हम देखेंगे कि प्राकृतिक आवाज़ कैसे किसी भी स्क्रिप्ट को प्रभावशाली बनाती है।',
+    defaultPitch: 1.0,
+    defaultRate: 0.98,
+    genderHint: 'male',
+    avatarColor: '#4B36B8',
+  },
+
+  // Japanese (ja)
+  {
+    id: 'ja_nanami',
+    name: 'Nanami',
+    role: 'Japanese Presenter',
+    accent: 'Tokyo Native',
+    tone: 'Bright & Natural',
+    bestFor: ['Walkthroughs', 'Narration', 'Brand Stories'],
+    languages: ['ja'],
+    sampleLine:
+      'ソンニックスへようこそ。自然な間と美しい発音で、すべての言葉に命を吹き込みます。',
+    defaultPitch: 1.0,
+    defaultRate: 1.0,
+    genderHint: 'female',
+    avatarColor: '#8B5CF6',
+  },
+  {
+    id: 'ja_keita',
+    name: 'Keita',
+    role: 'Japanese Documentary',
+    accent: 'Tokyo Native',
+    tone: 'Crisp & Assured',
+    bestFor: ['Documentaries', 'Tech Briefs', 'Podcasts'],
+    languages: ['ja'],
+    sampleLine:
+      '現代の音声制作では、正確なリズムと自然な抑揚が聞き手の心をつかみます。',
+    defaultPitch: 1.0,
+    defaultRate: 0.99,
+    genderHint: 'male',
+    avatarColor: '#4F46E5',
+  },
+
+  // Korean (ko)
+  {
+    id: 'ko_sunhi',
+    name: 'Sun-Hi',
+    role: 'Korean Studio Voice',
+    accent: 'Seoul Native',
+    tone: 'Clear & Melodic',
+    bestFor: ['E-Learning', 'Audiobooks', 'Explainers'],
+    languages: ['ko'],
+    sampleLine:
+      '손닉스에 오신 것을 환영합니다. 자연스러운 호흡과 따뜻한 톤으로 이야기를 전합니다.',
+    defaultPitch: 1.0,
+    defaultRate: 1.0,
+    genderHint: 'female',
+    avatarColor: '#7C4DFF',
+  },
+  {
+    id: 'ko_injoon',
+    name: 'In-Joon',
+    role: 'Korean News & Host',
+    accent: 'Seoul Native',
+    tone: 'Focused & Deep',
+    bestFor: ['Podcasts', 'Briefings', 'Documentaries'],
+    languages: ['ko'],
+    sampleLine:
+      '모든 문장이 또렷하고 자연스럽게 전달될 때 비로소 메시지가 완성됩니다.',
+    defaultPitch: 1.0,
+    defaultRate: 0.99,
+    genderHint: 'male',
+    avatarColor: '#4B36B8',
+  },
+
+  // Spanish (es)
+  {
+    id: 'es_elvira',
+    name: 'Elvira',
+    role: 'Spanish Narrator',
+    accent: 'Spain Native',
+    tone: 'Poised & Expressive',
+    bestFor: ['Audiobooks', 'Brand Stories', 'Tutorials'],
+    languages: ['es'],
+    sampleLine:
+      'Bienvenido a Sonnixx, donde cada pausa y cada palabra cobran vida con total naturalidad.',
+    defaultPitch: 1.0,
+    defaultRate: 1.0,
+    genderHint: 'female',
+    avatarColor: '#6E41F7',
+  },
+  {
+    id: 'es_alvaro',
+    name: 'Alvaro',
+    role: 'Spanish Podcast Host',
+    accent: 'Spain Native',
+    tone: 'Grounded & Clear',
+    bestFor: ['Podcasts', 'Documentaries', 'Explainers'],
+    languages: ['es'],
+    sampleLine:
+      'Hoy exploramos cómo un ritmo humano y pausado transforma cualquier guion escrito.',
+    defaultPitch: 1.0,
+    defaultRate: 0.99,
     genderHint: 'male',
     avatarColor: '#4F46E5',
   },
   {
-    id: 'elena',
-    name: 'Elena',
-    role: 'Mindful Guide',
-    accent: 'Soft European',
-    tone: 'Soothing & Poised',
-    bestFor: ['E-Learning', 'Wellness', 'French & German'],
-    languages: ['fr', 'de', 'en'],
+    id: 'es_dalia',
+    name: 'Dalia',
+    role: 'Latin Studio Voice',
+    accent: 'Mexico Native',
+    tone: 'Warm & Engaging',
+    bestFor: ['Creator Reels', 'Courses', 'Ads'],
+    languages: ['es'],
     sampleLine:
-      'Take a slow breath before the next line. Gentle pacing helps complex ideas feel simple.',
+      'Convierte tus ideas en una narración cercana, fluida y lista para compartir.',
     defaultPitch: 1.0,
-    defaultRate: 0.92,
+    defaultRate: 1.0,
     genderHint: 'female',
     avatarColor: '#9333EA',
   },
   {
-    id: 'devon',
-    name: 'Devon',
-    role: 'Creator & Short-Form',
-    accent: 'Upbeat Studio',
-    tone: 'Energetic & Friendly',
-    bestFor: ['Reels', 'YouTube Intros', 'Ads'],
-    languages: ['en', 'es'],
+    id: 'es_jorge',
+    name: 'Jorge',
+    role: 'Latin Presenter',
+    accent: 'Mexico Native',
+    tone: 'Friendly & Confident',
+    bestFor: ['YouTube Intros', 'Briefings', 'Stories'],
+    languages: ['es'],
     sampleLine:
-      'Ready to turn rough notes into a crisp voiceover in seconds? Let us hit record.',
+      'Con la entonación adecuada, cada mensaje conecta al instante con tu audiencia.',
     defaultPitch: 1.0,
-    defaultRate: 1.08,
+    defaultRate: 1.0,
     genderHint: 'male',
     avatarColor: '#6366F1',
   },
+
+  // French (fr)
+  {
+    id: 'fr_yvette',
+    name: 'Yvette',
+    role: 'French Narrator',
+    accent: 'Paris Native',
+    tone: 'Soothing & Poised',
+    bestFor: ['Audiobooks', 'Wellness', 'Culture'],
+    languages: ['fr'],
+    sampleLine:
+      'Bienvenue sur Sonnixx, où chaque phrase trouve son souffle et une voix naturelle.',
+    defaultPitch: 1.0,
+    defaultRate: 0.98,
+    genderHint: 'female',
+    avatarColor: '#8B5CF6',
+  },
+  {
+    id: 'fr_yves',
+    name: 'Yves',
+    role: 'French Studio Host',
+    accent: 'Paris Native',
+    tone: 'Warm & Articulate',
+    bestFor: ['Podcasts', 'Documentaries', 'Explainers'],
+    languages: ['fr'],
+    sampleLine:
+      'Une diction claire et des pauses justes donnent toute sa force à votre récit.',
+    defaultPitch: 1.0,
+    defaultRate: 0.99,
+    genderHint: 'male',
+    avatarColor: '#4B36B8',
+  },
+
+  // German (de)
+  {
+    id: 'de_tanja',
+    name: 'Tanja',
+    role: 'German Narrator',
+    accent: 'Berlin Native',
+    tone: 'Clear & Composed',
+    bestFor: ['E-Learning', 'Product Demos', 'Guides'],
+    languages: ['de'],
+    sampleLine:
+      'Willkommen bei Sonnixx, wo jedes Wort eine klare und natürliche Stimme erhält.',
+    defaultPitch: 1.0,
+    defaultRate: 0.99,
+    genderHint: 'female',
+    avatarColor: '#7C4DFF',
+  },
+  {
+    id: 'de_christoph',
+    name: 'Christoph',
+    role: 'German Documentary',
+    accent: 'Berlin Native',
+    tone: 'Deep & Authoritative',
+    bestFor: ['Documentaries', 'Podcasts', 'Briefings'],
+    languages: ['de'],
+    sampleLine:
+      'Präzise Betonung und ruhige Pausen lassen komplexe Themen mühelos wirken.',
+    defaultPitch: 1.0,
+    defaultRate: 0.98,
+    genderHint: 'male',
+    avatarColor: '#4F46E5',
+  },
+
+  // Portuguese (pt)
+  {
+    id: 'pt_francisca',
+    name: 'Francisca',
+    role: 'Portuguese Presenter',
+    accent: 'Brazil Native',
+    tone: 'Melodic & Inviting',
+    bestFor: ['Brand Stories', 'Courses', 'Explainers'],
+    languages: ['pt'],
+    sampleLine:
+      'Bem-vindo ao Sonnixx, onde cada palavra ganha ritmo natural e expressão autêntica.',
+    defaultPitch: 1.0,
+    defaultRate: 1.0,
+    genderHint: 'female',
+    avatarColor: '#6E41F7',
+  },
+  {
+    id: 'pt_antonio',
+    name: 'Antonio',
+    role: 'Portuguese Studio Host',
+    accent: 'Brazil Native',
+    tone: 'Warm & Assured',
+    bestFor: ['Podcasts', 'Narration', 'Tech Briefs'],
+    languages: ['pt'],
+    sampleLine:
+      'Transforme roteiros escritos em áudio envolvente com apenas alguns cliques.',
+    defaultPitch: 1.0,
+    defaultRate: 0.99,
+    genderHint: 'male',
+    avatarColor: '#5B3DF5',
+  },
+
+  // Arabic (ar)
+  {
+    id: 'ar_zariyah',
+    name: 'Zariyah',
+    role: 'Arabic Narrator',
+    accent: 'Modern Standard',
+    tone: 'Poised & Expressive',
+    bestFor: ['Stories', 'Educational', 'Broadcast'],
+    languages: ['ar'],
+    sampleLine:
+      'مرحباً بكم في سونيكس، حيث تنبض كل كلمة بإلقاء عربي واضح وصوت طبيعي دافئ.',
+    defaultPitch: 1.0,
+    defaultRate: 0.98,
+    genderHint: 'female',
+    avatarColor: '#9333EA',
+  },
+  {
+    id: 'ar_hamed',
+    name: 'Hamed',
+    role: 'Arabic Studio Host',
+    accent: 'Modern Standard',
+    tone: 'Deep & Resonant',
+    bestFor: ['Documentaries', 'Podcasts', 'News'],
+    languages: ['ar'],
+    sampleLine:
+      'الإيقاع المتوازن والوقفة الطبيعية يمنحان النص المكتوب حضوراً صوتياً مميزاً.',
+    defaultPitch: 1.0,
+    defaultRate: 0.98,
+    genderHint: 'male',
+    avatarColor: '#4B36B8',
+  },
+
+  // Mandarin (zh)
+  {
+    id: 'zh_xiaoxiao',
+    name: 'Xiaoxiao',
+    role: 'Mandarin Narrator',
+    accent: 'Beijing Native',
+    tone: 'Warm & Versatile',
+    bestFor: ['Audiobooks', 'Explainers', 'Courses'],
+    languages: ['zh'],
+    sampleLine:
+      '欢迎来到 Sonnixx，自然流畅的节奏让每一段文字都拥有真实动人的声音。',
+    defaultPitch: 1.0,
+    defaultRate: 1.0,
+    genderHint: 'female',
+    avatarColor: '#6E41F7',
+  },
+  {
+    id: 'zh_yunxi',
+    name: 'Yunxi',
+    role: 'Mandarin Studio Host',
+    accent: 'Beijing Native',
+    tone: 'Crisp & Expressive',
+    bestFor: ['Podcasts', 'Documentaries', 'Stories'],
+    languages: ['zh'],
+    sampleLine:
+      '清晰自然的停顿与饱满的语调，让您的有声内容更具感染力。',
+    defaultPitch: 1.0,
+    defaultRate: 1.0,
+    genderHint: 'male',
+    avatarColor: '#4F46E5',
+  },
+
+  // Tamil (ta)
+  {
+    id: 'ta_pallavi',
+    name: 'Pallavi',
+    role: 'Tamil Studio Voice',
+    accent: 'Tamil Native',
+    tone: 'Clear & Melodic',
+    bestFor: ['Stories', 'E-Learning', 'Explainers'],
+    languages: ['ta'],
+    sampleLine:
+      'சோன்னிக்ஸிற்கு வரவேற்கிறோம். இயல்பான உச்சரிப்புடன் ஒவ்வொரு சொல்லும் உயிர்பெறுகிறது.',
+    defaultPitch: 1.0,
+    defaultRate: 0.99,
+    genderHint: 'female',
+    avatarColor: '#8B5CF6',
+  },
+  {
+    id: 'ta_valluvar',
+    name: 'Valluvar',
+    role: 'Tamil Podcast Host',
+    accent: 'Tamil Native',
+    tone: 'Steady & Resonant',
+    bestFor: ['Documentaries', 'Podcasts', 'Narration'],
+    languages: ['ta'],
+    sampleLine:
+      'வணக்கம் நண்பர்களே, தெளிவான குரல்வளமும் இனிமையான ஓசையும் கதைக்கு வலிமை சேர்க்கின்றன.',
+    defaultPitch: 1.0,
+    defaultRate: 0.98,
+    genderHint: 'male',
+    avatarColor: '#5B3DF5',
+  },
+
+  // Telugu (te)
+  {
+    id: 'te_shruti',
+    name: 'Shruti',
+    role: 'Telugu Studio Voice',
+    accent: 'Telugu Native',
+    tone: 'Warm & Articulate',
+    bestFor: ['Courses', 'Stories', 'Explainers'],
+    languages: ['te'],
+    sampleLine:
+      'సోన్నిక్స్‌కు స్వాగతం. సహజమైన స్వరంతో ప్రతి వాక్యం స్పష్టంగా వినిపిస్తుంది.',
+    defaultPitch: 1.0,
+    defaultRate: 0.99,
+    genderHint: 'female',
+    avatarColor: '#7C4DFF',
+  },
+  {
+    id: 'te_mohan',
+    name: 'Mohan',
+    role: 'Telugu Presenter',
+    accent: 'Telugu Native',
+    tone: 'Calm & Assured',
+    bestFor: ['Podcasts', 'News', 'Narration'],
+    languages: ['te'],
+    sampleLine:
+      'మంచి వేగం మరియు సహజ విరామాలు మీ ఆడియోను శ్రోతలకు మరింత చేరువ చేస్తాయి.',
+    defaultPitch: 1.0,
+    defaultRate: 0.98,
+    genderHint: 'male',
+    avatarColor: '#4B36B8',
+  },
+
+  // Bengali (bn)
+  {
+    id: 'bn_tanishaa',
+    name: 'Tanishaa',
+    role: 'Bengali Studio Voice',
+    accent: 'Bengali Native',
+    tone: 'Gentle & Expressive',
+    bestFor: ['Audiobooks', 'Stories', 'Education'],
+    languages: ['bn'],
+    sampleLine:
+      'সন্নিক্সে স্বাগতম। স্বাভাবিক উচ্চারণ ও সুরের ছন্দে প্রতিটি কথা হয়ে ওঠে প্রাণবন্ত।',
+    defaultPitch: 1.0,
+    defaultRate: 0.99,
+    genderHint: 'female',
+    avatarColor: '#9333EA',
+  },
+  {
+    id: 'bn_bashkar',
+    name: 'Bashkar',
+    role: 'Bengali Podcast Host',
+    accent: 'Bengali Native',
+    tone: 'Deep & Clear',
+    bestFor: ['Documentaries', 'Podcasts', 'Commentary'],
+    languages: ['bn'],
+    sampleLine:
+      'সঠিক গতি ও স্বাভাবিক বিরতি আপনার স্ক্রিপ্টকে করে তোলে আরও আকর্ষণীয়।',
+    defaultPitch: 1.0,
+    defaultRate: 0.98,
+    genderHint: 'male',
+    avatarColor: '#4F46E5',
+  },
+
+  // Italian (it)
+  {
+    id: 'it_isabella',
+    name: 'Isabella',
+    role: 'Italian Narrator',
+    accent: 'Rome Native',
+    tone: 'Melodic & Warm',
+    bestFor: ['Brand Stories', 'Audiobooks', 'Culture'],
+    languages: ['it'],
+    sampleLine:
+      'Benvenuto su Sonnixx, dove ogni parola scorre con calore e naturalezza autentica.',
+    defaultPitch: 1.0,
+    defaultRate: 1.0,
+    genderHint: 'female',
+    avatarColor: '#6E41F7',
+  },
+  {
+    id: 'it_diego',
+    name: 'Diego',
+    role: 'Italian Studio Host',
+    accent: 'Milan Native',
+    tone: 'Crisp & Resonant',
+    bestFor: ['Podcasts', 'Tech Briefs', 'Documentaries'],
+    languages: ['it'],
+    sampleLine:
+      'Un ritmo equilibrato e pause naturali trasformano ogni testo in un ascolto coinvolgente.',
+    defaultPitch: 1.0,
+    defaultRate: 0.99,
+    genderHint: 'male',
+    avatarColor: '#5B3DF5',
+  },
 ];
+
+export function getVoicesForLanguage(langCode: string): VoicePersona[] {
+  const matched = VOICE_PERSONAS.filter((v) => v.languages.includes(langCode));
+  return matched.length > 0 ? matched : VOICE_PERSONAS.filter((v) => v.languages.includes('en'));
+}
+
+export function findVoicePersona(voiceId?: string): VoicePersona {
+  if (!voiceId) return VOICE_PERSONAS[0];
+  const direct = VOICE_PERSONAS.find((v) => v.id === voiceId);
+  if (direct) return direct;
+  const legacyAliases: Record<string, string> = {
+    kaori: 'ja_nanami',
+    minho: 'ko_injoon',
+    elena: 'fr_yvette',
+  };
+  const aliasId = legacyAliases[voiceId];
+  return VOICE_PERSONAS.find((v) => v.id === aliasId) || VOICE_PERSONAS[0];
+}
+
+export function pickVoiceForLanguage(langCode: string, currentVoiceId?: string): VoicePersona {
+  const available = getVoicesForLanguage(langCode);
+  const existing = available.find((v) => v.id === currentVoiceId);
+  if (existing) return existing;
+  const currentPersona = findVoicePersona(currentVoiceId);
+  const sameGender = available.find((v) => v.genderHint === currentPersona.genderHint);
+  return sameGender || available[0];
+}
 
 export const SPEAKING_STYLES: Array<{id: SpeakingStyle; label: string; hint: string}> = [
   {id: 'conversational', label: 'Conversational', hint: 'Natural everyday speech'},

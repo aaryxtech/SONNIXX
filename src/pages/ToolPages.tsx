@@ -17,6 +17,8 @@ import {
 } from '../components/PageShell';
 import {useStudio} from '../context/StudioContext';
 import {
+  getVoicesForLanguage,
+  pickVoiceForLanguage,
   QUICK_SAMPLE_PROMPTS,
   SPEAKING_STYLES,
   SUPPORTED_LANGUAGES,
@@ -45,10 +47,15 @@ export function TextToSpeechPage({theme, onToggleTheme}: PageProps) {
     navigate,
   } = useStudio();
   const [copied, setCopied] = useState(false);
+  const [autoConvert, setAutoConvert] = useState(true);
 
+  const availableVoices = useMemo(
+    () => getVoicesForLanguage(selectedLanguage),
+    [selectedLanguage],
+  );
   const activeVoice = useMemo(
-    () => VOICE_PERSONAS.find((v) => v.id === selectedVoiceId) || VOICE_PERSONAS[0],
-    [selectedVoiceId],
+    () => availableVoices.find((v) => v.id === selectedVoiceId) || availableVoices[0],
+    [availableVoices, selectedVoiceId],
   );
   const activeLang = useMemo(
     () => SUPPORTED_LANGUAGES.find((l) => l.code === selectedLanguage) || SUPPORTED_LANGUAGES[0],
@@ -107,10 +114,19 @@ export function TextToSpeechPage({theme, onToggleTheme}: PageProps) {
               />
 
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-3 text-xs text-[#6B647C] dark:text-purple-200/70 font-mono-tabular">
+                <div className="flex flex-wrap items-center gap-3 text-xs text-[#6B647C] dark:text-purple-200/70 font-mono-tabular">
                   <span>{ttsText.length} / 4000 chars</span>
                   <span aria-hidden="true">·</span>
                   <span>{ttsText.trim() ? ttsText.trim().split(/\s+/).length : 0} words</span>
+                  <label className="font-sans inline-flex items-center gap-1.5 text-xs text-[#544D68] dark:text-purple-200 cursor-pointer select-none ml-1">
+                    <input
+                      type="checkbox"
+                      checked={autoConvert}
+                      onChange={(e) => setAutoConvert(e.target.checked)}
+                      className="rounded border-[#D7CEE8] accent-[#6E41F7]"
+                    />
+                    <span>Convert text to {activeLang.name}</span>
+                  </label>
                 </div>
 
                 <div className="flex items-center gap-2">
@@ -123,7 +139,11 @@ export function TextToSpeechPage({theme, onToggleTheme}: PageProps) {
                   </button>
                   <button
                     type="button"
-                    onClick={() => generateSpeech(ttsText, selectedLanguage, selectedVoiceId, 'tts')}
+                    onClick={() =>
+                      generateSpeech(ttsText, selectedLanguage, activeVoice.id, 'tts', {
+                        convertToLanguage: autoConvert,
+                      })
+                    }
                     disabled={ttsLoading || !ttsText.trim()}
                     className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full text-sm font-semibold bg-[#1B1A1F] dark:bg-[#6E41F7] text-white hover:opacity-90 disabled:opacity-50 transition-opacity whitespace-nowrap"
                   >
@@ -191,7 +211,7 @@ export function TextToSpeechPage({theme, onToggleTheme}: PageProps) {
             <div>
               <div className="flex items-center justify-between mb-2">
                 <span className="text-xs font-semibold text-[#5C566E] dark:text-purple-200/80">
-                  Voice Persona
+                  {activeLang.name} Voices ({availableVoices.length})
                 </span>
                 <button
                   type="button"
@@ -202,8 +222,8 @@ export function TextToSpeechPage({theme, onToggleTheme}: PageProps) {
                 </button>
               </div>
               <div className="grid grid-cols-2 gap-2">
-                {VOICE_PERSONAS.map((voice) => {
-                  const selected = voice.id === selectedVoiceId;
+                {availableVoices.map((voice) => {
+                  const selected = voice.id === activeVoice.id;
                   return (
                     <button
                       key={voice.id}
@@ -228,7 +248,7 @@ export function TextToSpeechPage({theme, onToggleTheme}: PageProps) {
                         </span>
                       </div>
                       <p className="text-[11px] text-[#6A637A] dark:text-purple-200/70 truncate mt-0.5">
-                        {voice.role}
+                        {voice.accent}
                       </p>
                     </button>
                   );
@@ -286,6 +306,17 @@ export function MultiLanguagePage({theme, onToggleTheme}: PageProps) {
     modelUsed?: string;
   } | null>(null);
 
+  const availableVoices = useMemo(() => getVoicesForLanguage(targetLang), [targetLang]);
+  const activeVoice = useMemo(
+    () => availableVoices.find((v) => v.id === selectedVoiceId) || availableVoices[0],
+    [availableVoices, selectedVoiceId],
+  );
+
+  const handleSelectTargetLang = (nextLang: string) => {
+    setTargetLang(nextLang);
+    setSelectedLanguage(nextLang);
+  };
+
   const handleTranslate = async () => {
     const clean = inputText.trim();
     if (!clean) {
@@ -330,7 +361,7 @@ export function MultiLanguagePage({theme, onToggleTheme}: PageProps) {
         outputText: data.spokenReadyText || data.translatedText,
         language: targetLang,
         bcp47: data.bcp47 || 'en-US',
-        voiceId: selectedVoiceId,
+        voiceId: activeVoice.id,
         controls: {...controls},
         mode: 'openrouter-prosody',
         segments: [
@@ -370,11 +401,11 @@ export function MultiLanguagePage({theme, onToggleTheme}: PageProps) {
               <div className="flex flex-wrap items-center gap-2">
                 <select
                   aria-label="Voice persona"
-                  value={selectedVoiceId}
+                  value={activeVoice.id}
                   onChange={(e) => setSelectedVoiceId(e.target.value)}
                   className="rounded-lg border border-[#E4DBD0] dark:border-[#342B4B] bg-white dark:bg-[#14111E] px-2.5 py-1.5 text-xs font-medium"
                 >
-                  {VOICE_PERSONAS.map((v) => (
+                  {availableVoices.map((v) => (
                     <option key={v.id} value={v.id}>
                       Voice: {v.name} ({v.genderHint === 'male' ? 'Male' : 'Female'})
                     </option>
@@ -414,7 +445,7 @@ export function MultiLanguagePage({theme, onToggleTheme}: PageProps) {
                     <button
                       key={lang.code}
                       type="button"
-                      onClick={() => setTargetLang(lang.code)}
+                      onClick={() => handleSelectTargetLang(lang.code)}
                       className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
                         active
                           ? 'bg-[#6E41F7] text-white'
@@ -507,12 +538,15 @@ export function MultiLanguagePage({theme, onToggleTheme}: PageProps) {
                   type="button"
                   disabled={ttsLoading}
                   onClick={() => {
+                    const spokenVoice = pickVoiceForLanguage(result.targetLanguage, activeVoice.id).id;
                     setSelectedLanguage(result.targetLanguage);
+                    setSelectedVoiceId(spokenVoice);
                     generateSpeech(
                       result.spokenReadyText || result.translatedText,
                       result.targetLanguage,
-                      selectedVoiceId,
+                      spokenVoice,
                       'translate',
+                      {convertToLanguage: false},
                     );
                   }}
                   className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-semibold bg-[#6E41F7] text-white hover:opacity-90 disabled:opacity-50 transition-opacity whitespace-nowrap"
@@ -578,6 +612,15 @@ export function ScriptWriterPage({theme, onToggleTheme}: PageProps) {
     modelUsed?: string;
   } | null>(null);
 
+  const availableVoices = useMemo(
+    () => getVoicesForLanguage(selectedLanguage),
+    [selectedLanguage],
+  );
+  const activeVoice = useMemo(
+    () => availableVoices.find((v) => v.id === selectedVoiceId) || availableVoices[0],
+    [availableVoices, selectedVoiceId],
+  );
+
   const handleRewrite = async () => {
     const clean = inputText.trim();
     if (!clean) {
@@ -621,7 +664,7 @@ export function ScriptWriterPage({theme, onToggleTheme}: PageProps) {
         outputText: data.rewrittenScript,
         language: selectedLanguage,
         bcp47: langObj.bcp47,
-        voiceId: selectedVoiceId,
+        voiceId: activeVoice.id,
         controls: {...controls},
         mode: 'openrouter-prosody',
         segments: [{text: data.rewrittenScript, pauseAfterMs: 360, emphasis: 'normal'}],
@@ -688,11 +731,11 @@ export function ScriptWriterPage({theme, onToggleTheme}: PageProps) {
                 </select>
                 <select
                   aria-label="Voice persona"
-                  value={selectedVoiceId}
+                  value={activeVoice.id}
                   onChange={(e) => setSelectedVoiceId(e.target.value)}
                   className="rounded-lg border border-[#E4DBD0] dark:border-[#342B4B] bg-white dark:bg-[#14111E] px-2.5 py-1.5 text-xs font-medium"
                 >
-                  {VOICE_PERSONAS.map((v) => (
+                  {availableVoices.map((v) => (
                     <option key={v.id} value={v.id}>
                       Voice: {v.name} ({v.genderHint === 'male' ? 'Male' : 'Female'})
                     </option>
@@ -805,7 +848,13 @@ export function ScriptWriterPage({theme, onToggleTheme}: PageProps) {
                   type="button"
                   disabled={ttsLoading}
                   onClick={() =>
-                    generateSpeech(result.rewrittenScript, selectedLanguage, selectedVoiceId, 'rewrite')
+                    generateSpeech(
+                      result.rewrittenScript,
+                      selectedLanguage,
+                      activeVoice.id,
+                      'rewrite',
+                      {convertToLanguage: false},
+                    )
                   }
                   className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-semibold bg-[#6E41F7] text-white hover:opacity-90 disabled:opacity-50 transition-opacity whitespace-nowrap"
                 >
@@ -841,13 +890,15 @@ export function ScriptWriterPage({theme, onToggleTheme}: PageProps) {
 
 export function VoiceLibraryPage({theme, onToggleTheme}: PageProps) {
   const {
+    selectedLanguage,
+    setSelectedLanguage,
     selectedVoiceId,
     setSelectedVoiceId,
     generateSpeech,
     navigate,
   } = useStudio();
 
-  const [voiceFilterLang, setVoiceFilterLang] = useState('all');
+  const [voiceFilterLang, setVoiceFilterLang] = useState<string>(selectedLanguage || 'all');
   const [voiceFilterGender, setVoiceFilterGender] = useState<'all' | 'female' | 'male'>('all');
   const [previewingId, setPreviewingId] = useState<string | null>(null);
 
@@ -862,12 +913,15 @@ export function VoiceLibraryPage({theme, onToggleTheme}: PageProps) {
   const handlePreview = async (voiceId: string) => {
     const persona = VOICE_PERSONAS.find((v) => v.id === voiceId);
     if (!persona) return;
-    setSelectedVoiceId(persona.id);
     const previewLang = persona.languages[0] || 'en';
+    setSelectedLanguage(previewLang);
+    setSelectedVoiceId(persona.id);
 
     setPreviewingId(persona.id);
     try {
-      await generateSpeech(persona.sampleLine, previewLang, persona.id, 'voices');
+      await generateSpeech(persona.sampleLine, previewLang, persona.id, 'voices', {
+        convertToLanguage: false,
+      });
     } finally {
       setPreviewingId(null);
     }
@@ -879,7 +933,7 @@ export function VoiceLibraryPage({theme, onToggleTheme}: PageProps) {
         badge="Voice Library"
         titleLead="Explore diverse"
         titleAccent="speaking personas."
-        subtitle="Audition curated vocal styles for explainers, podcasts, multilingual courses, and creative storytelling."
+        subtitle="Audition native Male and Female vocal personas across all 14 supported languages."
         theme={theme}
         onToggleTheme={onToggleTheme}
       />
@@ -920,6 +974,8 @@ export function VoiceLibraryPage({theme, onToggleTheme}: PageProps) {
           {filteredVoices.map((voice) => {
             const selected = voice.id === selectedVoiceId;
             const isPreviewing = previewingId === voice.id;
+            const langName =
+              SUPPORTED_LANGUAGES.find((l) => l.code === voice.languages[0])?.name || 'English';
             return (
               <div
                 key={voice.id}
@@ -941,7 +997,7 @@ export function VoiceLibraryPage({theme, onToggleTheme}: PageProps) {
                       <div className="min-w-0">
                         <h3 className="font-bold text-base font-display truncate">{voice.name}</h3>
                         <p className="text-xs text-[#686178] dark:text-purple-200/70 truncate">
-                          {voice.role}
+                          {langName} · {voice.role}
                         </p>
                       </div>
                     </div>
@@ -980,6 +1036,7 @@ export function VoiceLibraryPage({theme, onToggleTheme}: PageProps) {
                   <button
                     type="button"
                     onClick={() => {
+                      setSelectedLanguage(voice.languages[0] || 'en');
                       setSelectedVoiceId(voice.id);
                       navigate('tts');
                     }}

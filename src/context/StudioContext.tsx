@@ -1,5 +1,7 @@
 import React, {createContext, useCallback, useContext, useEffect, useMemo, useRef, useState} from 'react';
 import {
+  findVoicePersona,
+  pickVoiceForLanguage,
   QUICK_SAMPLE_PROMPTS,
   SUPPORTED_LANGUAGES,
   VOICE_PERSONAS,
@@ -146,7 +148,7 @@ interface StudioContextValue {
   selectedVoiceId: string;
   setSelectedVoiceId: React.Dispatch<React.SetStateAction<string>>;
   selectedLanguage: string;
-  setSelectedLanguage: React.Dispatch<React.SetStateAction<string>>;
+  setSelectedLanguage: (nextLang: string) => void;
   ttsText: string;
   setTtsText: React.Dispatch<React.SetStateAction<string>>;
   ttsLoading: boolean;
@@ -168,6 +170,7 @@ interface StudioContextValue {
     langCode?: string,
     voiceId?: string,
     scope?: AudioScope,
+    options?: {convertToLanguage?: boolean},
   ) => Promise<void>;
   loadAudioIntoPlayer: (
     result: GeneratedAudioResult,
@@ -183,18 +186,39 @@ interface StudioContextValue {
 
 const StudioContext = createContext<StudioContextValue | null>(null);
 
+const BUILTIN_SAMPLE_TEXTS = new Set([
+  ...QUICK_SAMPLE_PROMPTS.map((p) => p.text.trim()),
+  ...SUPPORTED_LANGUAGES.map((l) => l.samplePhrase.trim()),
+  ...VOICE_PERSONAS.map((v) => v.sampleLine.trim()),
+]);
+
 export function StudioProvider({children}: {children: React.ReactNode}) {
   const [route, setRoute] = useState<PageRoute>(() => parseRouteFromHash(window.location.hash));
   const [apiConfigured, setApiConfigured] = useState<boolean | null>(null);
 
   const [controls, setControls] = useState<SpeechControls>(() => loadSpeechControls());
   const [selectedVoiceId, setSelectedVoiceId] = useState<string>('aria');
-  const [selectedLanguage, setSelectedLanguage] = useState<string>('en');
+  const [selectedLanguage, setSelectedLanguageState] = useState<string>('en');
 
   const [ttsText, setTtsText] = useState<string>(QUICK_SAMPLE_PROMPTS[0].text);
   const [ttsLoading, setTtsLoading] = useState(false);
   const [ttsError, setTtsError] = useState<string | null>(null);
   const [ttsTranscript, setTtsTranscript] = useState<string>('');
+
+  const setSelectedLanguage = useCallback((nextLang: string) => {
+    setSelectedLanguageState(nextLang);
+    setSelectedVoiceId((prevVoice) => pickVoiceForLanguage(nextLang, prevVoice).id);
+    const langObj = SUPPORTED_LANGUAGES.find((l) => l.code === nextLang);
+    if (langObj) {
+      setTtsText((prevText) => {
+        const trimmed = prevText.trim();
+        if (!trimmed || BUILTIN_SAMPLE_TEXTS.has(trimmed)) {
+          return langObj.samplePhrase;
+        }
+        return prevText;
+      });
+    }
+  }, []);
 
   const [history, setHistory] = useState<HistoryItem[]>(() => loadHistory());
 
@@ -309,7 +333,7 @@ export function StudioProvider({children}: {children: React.ReactNode}) {
         const audio = audioByScope[sc];
         if (!audio || audio.mode === 'openrouter-audio') return;
         if (isPlaying && playingScope === sc) return;
-        const voiceMeta = VOICE_PERSONAS.find((v) => v.id === audio.voiceId) || VOICE_PERSONAS[0];
+        const voiceMeta = findVoicePersona(audio.voiceId);
         const segs = buildSmoothPlayableSegments(audio.segments, audio.text, controls.pauseStrength);
         const newDur = estimateSegmentsDurationSec(
           segs,
@@ -335,7 +359,7 @@ export function StudioProvider({children}: {children: React.ReactNode}) {
       const t = timeByScope[playingScope];
       if (active && active.mode !== 'openrouter-audio' && t && t.duration > 0) {
         const ratio = Math.min(1, t.currentTime / t.duration);
-        const voiceMeta = VOICE_PERSONAS.find((v) => v.id === active.voiceId) || VOICE_PERSONAS[0];
+        const voiceMeta = findVoicePersona(active.voiceId);
         const segs = buildSmoothPlayableSegments(
           active.segments,
           active.text,
@@ -421,7 +445,7 @@ export function StudioProvider({children}: {children: React.ReactNode}) {
         fallbackText,
         controls.pauseStrength,
       );
-      const voiceMeta = VOICE_PERSONAS.find((v) => v.id === voiceId) || VOICE_PERSONAS[0];
+      const voiceMeta = findVoicePersona(voiceId);
       const {voice: browserVoice, matchedGender} = pickBrowserVoice(
         bcp47,
         voiceMeta.genderHint,
@@ -614,8 +638,7 @@ export function StudioProvider({children}: {children: React.ReactNode}) {
         }
       }
 
-      const voiceMeta =
-        VOICE_PERSONAS.find((v) => v.id === result.voiceId) || VOICE_PERSONAS[0];
+      const voiceMeta = findVoicePersona(result.voiceId);
       const segments = buildSmoothPlayableSegments(
         result.segments,
         result.text,
@@ -807,12 +830,14 @@ export function StudioProvider({children}: {children: React.ReactNode}) {
       langCode = selectedLanguage,
       voiceId = selectedVoiceId,
       scope: AudioScope = 'tts',
+      options?: {convertToLanguage?: boolean},
     ) => {
       const clean = textToSpeak.trim();
       if (!clean) {
         setTtsError('Enter some text first to generate speech.');
         return;
       }
+      const effectiveVoiceId = pickVoiceForLanguage(langCode, voiceId).id;
       setTtsError(null);
       setTtsLoading(true);
       setExportNoticeByScope((prev) => ({...prev, [scope]: null}));
@@ -836,10 +861,11 @@ export function StudioProvider({children}: {children: React.ReactNode}) {
           body: JSON.stringify({
             text: clean,
             language: langCode,
-            voiceId,
+            voiceId: effectiveVoiceId,
             speed: controls.speed,
             pitch: controls.pitch,
             pauseStrength: controls.pauseStrength,
+            convertToLanguage: Boolean(options?.convertToLanguage),
           }),
         });
 
@@ -851,7 +877,7 @@ export function StudioProvider({children}: {children: React.ReactNode}) {
           const fallbackGenerated: GeneratedAudioResult = {
             id,
             text: clean,
-            voiceId,
+            voiceId: effectiveVoiceId,
             language: langCode,
             bcp47: langObj.bcp47,
             mode: 'openrouter-prosody',
@@ -871,7 +897,7 @@ export function StudioProvider({children}: {children: React.ReactNode}) {
             outputText: clean,
             language: langCode,
             bcp47: fallbackGenerated.bcp47,
-            voiceId,
+            voiceId: effectiveVoiceId,
             controls: {...controls},
             mode: fallbackGenerated.mode,
             segments: fallbackGenerated.segments,
@@ -893,7 +919,7 @@ export function StudioProvider({children}: {children: React.ReactNode}) {
         const generated: GeneratedAudioResult = {
           id,
           text: spoken,
-          voiceId,
+          voiceId: effectiveVoiceId,
           language: langCode,
           bcp47: data.bcp47 || langObj.bcp47,
           mode: data.mode === 'openrouter-audio' ? 'openrouter-audio' : 'openrouter-prosody',
@@ -914,7 +940,7 @@ export function StudioProvider({children}: {children: React.ReactNode}) {
           outputText: spoken,
           language: langCode,
           bcp47: generated.bcp47,
-          voiceId,
+          voiceId: effectiveVoiceId,
           controls: {...controls},
           mode: generated.mode,
           audioBase64: generated.audioBase64,
@@ -1012,7 +1038,11 @@ export function StudioProvider({children}: {children: React.ReactNode}) {
           return;
         }
 
-        const processedBuffer = await renderAdjustedBuffer(buf, controls.speed, controls.pitch);
+        const pitchDelta =
+          targetAudio.mode === 'openrouter-audio' && targetAudio.controls?.pitch
+            ? controls.pitch / targetAudio.controls.pitch
+            : controls.pitch;
+        const processedBuffer = await renderAdjustedBuffer(buf, controls.speed, pitchDelta);
         const blob =
           format === 'wav'
             ? encodeAudioBufferToWav(processedBuffer)

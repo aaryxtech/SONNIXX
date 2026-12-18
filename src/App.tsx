@@ -120,7 +120,7 @@ function HomePage({
       {/* HERO WRAPPER */}
       <div
         id="home"
-        className="relative overflow-hidden border-b border-[#EFE8DC] dark:border-[#241D36]"
+        className="relative z-20 border-b border-[#EFE8DC] dark:border-[#241D36]"
       >
         <div
           className="pointer-events-none absolute inset-0 dark:hidden"

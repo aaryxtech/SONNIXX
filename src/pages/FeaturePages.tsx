@@ -20,7 +20,12 @@ import {
   SubpageHero,
 } from '../components/PageShell';
 import {useStudio} from '../context/StudioContext';
-import {INFO_PAGES, SUPPORTED_LANGUAGES, VOICE_PERSONAS} from '../data/studioData';
+import {
+  findVoicePersona,
+  getVoicesForLanguage,
+  INFO_PAGES,
+  SUPPORTED_LANGUAGES,
+} from '../data/studioData';
 import type {InfoPageKey, PauseStrength} from '../types/studio';
 
 interface PageProps {
@@ -42,6 +47,33 @@ export function SpeechControlsPage({theme, onToggleTheme}: PageProps) {
   const [testPhrase, setTestPhrase] = useState(
     'Adjusting speed, pitch, and natural pauses lets every sentence breathe like a human conversation.',
   );
+  const [convertToLang, setConvertToLang] = useState(true);
+
+  const availableVoices = useMemo(
+    () => getVoicesForLanguage(selectedLanguage),
+    [selectedLanguage],
+  );
+  const activeVoice = useMemo(
+    () => availableVoices.find((v) => v.id === selectedVoiceId) || availableVoices[0],
+    [availableVoices, selectedVoiceId],
+  );
+  const activeLang = useMemo(
+    () => SUPPORTED_LANGUAGES.find((l) => l.code === selectedLanguage) || SUPPORTED_LANGUAGES[0],
+    [selectedLanguage],
+  );
+
+  const handleLanguageChange = (nextLang: string) => {
+    const defaultCalib =
+      'Adjusting speed, pitch, and natural pauses lets every sentence breathe like a human conversation.';
+    const isBuiltInSample =
+      testPhrase.trim() === defaultCalib ||
+      SUPPORTED_LANGUAGES.some((l) => l.samplePhrase.trim() === testPhrase.trim());
+    setSelectedLanguage(nextLang);
+    if (isBuiltInSample) {
+      const target = SUPPORTED_LANGUAGES.find((l) => l.code === nextLang);
+      if (target) setTestPhrase(target.samplePhrase);
+    }
+  };
 
   return (
     <div className="min-h-screen flex flex-col bg-[#FAF6F0] dark:bg-[#0E0C15] text-[#18171C] dark:text-[#F4F1FA]">
@@ -167,7 +199,7 @@ export function SpeechControlsPage({theme, onToggleTheme}: PageProps) {
                   <select
                     aria-label="Test language"
                     value={selectedLanguage}
-                    onChange={(e) => setSelectedLanguage(e.target.value)}
+                    onChange={(e) => handleLanguageChange(e.target.value)}
                     className="rounded-lg border border-[#E4DBD0] dark:border-[#342B4B] bg-white dark:bg-[#14111E] px-2.5 py-1.5 text-xs font-medium"
                   >
                     {SUPPORTED_LANGUAGES.map((l) => (
@@ -178,11 +210,11 @@ export function SpeechControlsPage({theme, onToggleTheme}: PageProps) {
                   </select>
                   <select
                     aria-label="Test voice persona"
-                    value={selectedVoiceId}
+                    value={activeVoice.id}
                     onChange={(e) => setSelectedVoiceId(e.target.value)}
                     className="rounded-lg border border-[#E4DBD0] dark:border-[#342B4B] bg-white dark:bg-[#14111E] px-2.5 py-1.5 text-xs font-medium"
                   >
-                    {VOICE_PERSONAS.map((v) => (
+                    {availableVoices.map((v) => (
                       <option key={v.id} value={v.id}>
                         {v.name} ({v.genderHint === 'male' ? 'Male' : 'Female'})
                       </option>
@@ -191,7 +223,7 @@ export function SpeechControlsPage({theme, onToggleTheme}: PageProps) {
                 </div>
               </div>
               <p className="text-xs text-[#645E75] dark:text-purple-200/75">
-                Hear your current Speed, Pitch, and Pause settings right away.
+                Hear your current Speed, Pitch, and Pause settings in {activeLang.name} ({activeVoice.name} · {activeVoice.genderHint === 'male' ? 'Male' : 'Female'}).
               </p>
               <textarea
                 value={testPhrase}
@@ -199,11 +231,24 @@ export function SpeechControlsPage({theme, onToggleTheme}: PageProps) {
                 rows={4}
                 className="w-full rounded-xl border border-[#EAE1D5] dark:border-[#2E2644] bg-white dark:bg-[#14111E] p-3.5 text-sm leading-relaxed focus:outline-none focus:ring-2 focus:ring-[#6E41F7]"
               />
+              <label className="inline-flex items-center gap-2 text-xs text-[#59526A] dark:text-purple-200/80 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={convertToLang}
+                  onChange={(e) => setConvertToLang(e.target.checked)}
+                  className="rounded border-[#D7CEE8] accent-[#6E41F7]"
+                />
+                <span>Auto-convert phrase to {activeLang.name}</span>
+              </label>
             </div>
 
             <button
               type="button"
-              onClick={() => generateSpeech(testPhrase, selectedLanguage, selectedVoiceId, 'controls')}
+              onClick={() =>
+                generateSpeech(testPhrase, selectedLanguage, activeVoice.id, 'controls', {
+                  convertToLanguage: convertToLang,
+                })
+              }
               disabled={ttsLoading || !testPhrase.trim()}
               className="w-full inline-flex items-center justify-center gap-2 py-3 rounded-full text-sm font-semibold bg-[#1B1A1F] dark:bg-[#6E41F7] text-white hover:opacity-90 disabled:opacity-50 transition-opacity"
             >
@@ -245,8 +290,7 @@ export function AudioPlayerPage({theme, onToggleTheme}: PageProps) {
   const isPlaying = isScopePlaying('global');
   const {currentTime, duration} = getScopeTime('global');
   const progressRatio = duration > 0 ? Math.min(1, currentTime / duration) : 0;
-  const activeVoice =
-    VOICE_PERSONAS.find((v) => v.id === activeAudio?.voiceId) || VOICE_PERSONAS[0];
+  const activeVoice = findVoicePersona(activeAudio?.voiceId);
 
   return (
     <div className="min-h-screen flex flex-col bg-[#FAF6F0] dark:bg-[#0E0C15] text-[#18171C] dark:text-[#F4F1FA]">
@@ -390,42 +434,46 @@ export function AudioPlayerPage({theme, onToggleTheme}: PageProps) {
             </p>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {history.slice(0, 6).map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() =>
-                    loadAudioIntoPlayer(
-                      {
-                        id: item.id,
-                        text: item.outputText,
-                        voiceId: item.voiceId,
-                        language: item.language,
-                        bcp47: item.bcp47,
-                        mode:
-                          item.mode === 'openrouter-audio' && item.audioBase64
-                            ? 'openrouter-audio'
-                            : 'openrouter-prosody',
-                        audioBase64: item.audioBase64,
-                        segments: item.segments,
-                        controls: item.controls,
-                        createdAt: item.createdAt,
-                      },
-                      true,
-                      'global',
-                    )
-                  }
-                  className="text-left p-4 rounded-xl bg-white dark:bg-[#14111E] border border-[#EAE1D5] dark:border-[#2C2442] hover:border-[#6E41F7] transition-colors flex items-center justify-between gap-3"
-                >
-                  <div className="min-w-0">
-                    <div className="text-xs font-semibold text-[#6E41F7] dark:text-purple-300">
-                      {item.language.toUpperCase()} · {item.voiceId}
+              {history.slice(0, 6).map((item) => {
+                const persona = findVoicePersona(item.voiceId);
+                const genderLabel = persona.genderHint === 'male' ? 'Male' : 'Female';
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() =>
+                      loadAudioIntoPlayer(
+                        {
+                          id: item.id,
+                          text: item.outputText,
+                          voiceId: item.voiceId,
+                          language: item.language,
+                          bcp47: item.bcp47,
+                          mode:
+                            item.mode === 'openrouter-audio' && item.audioBase64
+                              ? 'openrouter-audio'
+                              : 'openrouter-prosody',
+                          audioBase64: item.audioBase64,
+                          segments: item.segments,
+                          controls: item.controls,
+                          createdAt: item.createdAt,
+                        },
+                        true,
+                        'global',
+                      )
+                    }
+                    className="text-left p-4 rounded-xl bg-white dark:bg-[#14111E] border border-[#EAE1D5] dark:border-[#2C2442] hover:border-[#6E41F7] transition-colors flex items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold text-[#6E41F7] dark:text-purple-300">
+                        {item.language.toUpperCase()} · {persona.name} ({genderLabel})
+                      </div>
+                      <p className="text-sm font-medium truncate mt-0.5">{item.outputText}</p>
                     </div>
-                    <p className="text-sm font-medium truncate mt-0.5">{item.outputText}</p>
-                  </div>
-                  <Play className="w-4 h-4 text-[#6E41F7] shrink-0" />
-                </button>
-              ))}
+                    <Play className="w-4 h-4 text-[#6E41F7] shrink-0" />
+                  </button>
+                );
+              })}
             </div>
           )}
         </div>
@@ -523,46 +571,50 @@ export function AudioExportPage({theme, onToggleTheme}: PageProps) {
               </button>
             </div>
             <div className="space-y-2">
-              {history.slice(0, 5).map((item) => (
-                <div
-                  key={item.id}
-                  className="flex items-center justify-between gap-4 p-3 rounded-xl bg-white dark:bg-[#14111E] border border-[#EAE1D5] dark:border-[#2C2442]"
-                >
-                  <div className="min-w-0">
-                    <span className="text-xs font-semibold text-[#6E41F7] dark:text-purple-300">
-                      {item.language.toUpperCase()} · {item.voiceId}
-                    </span>
-                    <p className="text-sm truncate">{item.outputText}</p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      loadAudioIntoPlayer(
-                        {
-                          id: item.id,
-                          text: item.outputText,
-                          voiceId: item.voiceId,
-                          language: item.language,
-                          bcp47: item.bcp47,
-                          mode:
-                            item.mode === 'openrouter-audio' && item.audioBase64
-                              ? 'openrouter-audio'
-                              : 'openrouter-prosody',
-                          audioBase64: item.audioBase64,
-                          segments: item.segments,
-                          controls: item.controls,
-                          createdAt: item.createdAt,
-                        },
-                        false,
-                        'global',
-                      )
-                    }
-                    className="px-3.5 py-1.5 rounded-full text-xs font-semibold bg-[#EFE8DD] dark:bg-[#241E36] hover:bg-[#E3D8FB] whitespace-nowrap shrink-0"
+              {history.slice(0, 5).map((item) => {
+                const persona = findVoicePersona(item.voiceId);
+                const genderLabel = persona.genderHint === 'male' ? 'Male' : 'Female';
+                return (
+                  <div
+                    key={item.id}
+                    className="flex items-center justify-between gap-4 p-3 rounded-xl bg-white dark:bg-[#14111E] border border-[#EAE1D5] dark:border-[#2C2442]"
                   >
-                    Load for Export
-                  </button>
-                </div>
-              ))}
+                    <div className="min-w-0">
+                      <span className="text-xs font-semibold text-[#6E41F7] dark:text-purple-300">
+                        {item.language.toUpperCase()} · {persona.name} ({genderLabel})
+                      </span>
+                      <p className="text-sm truncate">{item.outputText}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        loadAudioIntoPlayer(
+                          {
+                            id: item.id,
+                            text: item.outputText,
+                            voiceId: item.voiceId,
+                            language: item.language,
+                            bcp47: item.bcp47,
+                            mode:
+                              item.mode === 'openrouter-audio' && item.audioBase64
+                                ? 'openrouter-audio'
+                                : 'openrouter-prosody',
+                            audioBase64: item.audioBase64,
+                            segments: item.segments,
+                            controls: item.controls,
+                            createdAt: item.createdAt,
+                          },
+                          false,
+                          'global',
+                        )
+                      }
+                      className="px-3.5 py-1.5 rounded-full text-xs font-semibold bg-[#EFE8DD] dark:bg-[#241E36] hover:bg-[#E3D8FB] whitespace-nowrap shrink-0"
+                    >
+                      Load for Export
+                    </button>
+                  </div>
+                );
+              })}
             </div>
           </div>
         )}
@@ -664,6 +716,8 @@ export function HistoryPage({theme, onToggleTheme}: PageProps) {
                 minute: '2-digit',
               });
 
+              const persona = findVoicePersona(item.voiceId);
+              const genderLabel = persona.genderHint === 'male' ? 'Male' : 'Female';
               return (
                 <div
                   key={item.id}
@@ -676,6 +730,8 @@ export function HistoryPage({theme, onToggleTheme}: PageProps) {
                       </span>
                       <span aria-hidden="true">·</span>
                       <span>{item.language.toUpperCase()}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>{persona.name} ({genderLabel})</span>
                       <span aria-hidden="true">·</span>
                       <span className="font-mono-tabular">{dateStr}</span>
                     </div>

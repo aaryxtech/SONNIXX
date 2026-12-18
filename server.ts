@@ -33,67 +33,74 @@ const SUPPORTED_LANGUAGES: Record<string, {name: string; bcp47: string}> = {
 
 const VOICE_LIBRARY: Record<
   string,
-  {name: string; gender: 'female' | 'male'; openRouterVoice: string; persona: string}
+  {name: string; gender: 'female' | 'male'; language: string; neuralShortName: string}
 > = {
-  aria: {
-    name: 'Aria',
-    gender: 'female',
-    openRouterVoice: 'shimmer',
-    persona: 'Warm, crystal-clear female studio narrator with natural phrasing',
-  },
-  marcus: {
-    name: 'Marcus',
-    gender: 'male',
-    openRouterVoice: 'echo',
-    persona: 'Grounded, resonant male baritone ideal for explainers and podcasts',
-  },
-  kaori: {
-    name: 'Kaori',
-    gender: 'female',
-    openRouterVoice: 'alloy',
-    persona: 'Expressive, upbeat female multilingual presenter',
-  },
-  arjun: {
-    name: 'Arjun',
-    gender: 'male',
-    openRouterVoice: 'ash',
-    persona: 'Calm, confident male conversational host for English and Hindi',
-  },
-  sofia: {
-    name: 'Sofia',
-    gender: 'female',
-    openRouterVoice: 'coral',
-    persona: 'Bright, engaging female storyteller with melodic pacing',
-  },
-  minho: {
-    name: 'Min-ho',
-    gender: 'male',
-    openRouterVoice: 'verse',
-    persona: 'Crisp, modern male documentary and tech voice',
-  },
-  elena: {
-    name: 'Elena',
-    gender: 'female',
-    openRouterVoice: 'sage',
-    persona: 'Poised, soothing female wellness and educational guide',
-  },
-  devon: {
-    name: 'Devon',
-    gender: 'male',
-    openRouterVoice: 'ballad',
-    persona: 'Dynamic, friendly male creator voice for reels and scripts',
-  },
-};
+  // English (en)
+  aria: {name: 'Aria', gender: 'female', language: 'en', neuralShortName: 'en-US-AriaNeural'},
+  marcus: {name: 'Marcus', gender: 'male', language: 'en', neuralShortName: 'en-US-AndrewNeural'},
+  neerja: {name: 'Neerja', gender: 'female', language: 'en', neuralShortName: 'en-IN-NeerjaNeural'},
+  arjun: {name: 'Arjun', gender: 'male', language: 'en', neuralShortName: 'en-IN-PrabhatNeural'},
+  sofia: {name: 'Sofia', gender: 'female', language: 'en', neuralShortName: 'en-US-AvaNeural'},
+  devon: {name: 'Devon', gender: 'male', language: 'en', neuralShortName: 'en-US-BrianNeural'},
 
-const ENGLISH_NEURAL_VOICES: Record<string, string> = {
-  aria: 'en-US-AriaNeural',
-  marcus: 'en-US-AndrewNeural',
-  kaori: 'en-US-JennyNeural',
-  arjun: 'en-IN-PrabhatNeural',
-  sofia: 'en-US-AvaNeural',
-  minho: 'en-US-BrianNeural',
-  elena: 'en-US-EmmaNeural',
-  devon: 'en-US-ChristopherNeural',
+  // Hindi (hi)
+  hi_swara: {name: 'Swara', gender: 'female', language: 'hi', neuralShortName: 'hi-IN-SwaraNeural'},
+  hi_madhur: {name: 'Madhur', gender: 'male', language: 'hi', neuralShortName: 'hi-IN-MadhurNeural'},
+
+  // Japanese (ja)
+  ja_nanami: {name: 'Nanami', gender: 'female', language: 'ja', neuralShortName: 'ja-JP-NanamiNeural'},
+  ja_keita: {name: 'Keita', gender: 'male', language: 'ja', neuralShortName: 'ja-JP-KeitaNeural'},
+
+  // Korean (ko)
+  ko_sunhi: {name: 'Sun-Hi', gender: 'female', language: 'ko', neuralShortName: 'ko-KR-SunHiNeural'},
+  ko_injoon: {name: 'In-Joon', gender: 'male', language: 'ko', neuralShortName: 'ko-KR-InJoonNeural'},
+
+  // Spanish (es)
+  es_elvira: {name: 'Elvira', gender: 'female', language: 'es', neuralShortName: 'es-ES-ElviraNeural'},
+  es_alvaro: {name: 'Alvaro', gender: 'male', language: 'es', neuralShortName: 'es-ES-AlvaroNeural'},
+  es_dalia: {name: 'Dalia', gender: 'female', language: 'es', neuralShortName: 'es-MX-DaliaNeural'},
+  es_jorge: {name: 'Jorge', gender: 'male', language: 'es', neuralShortName: 'es-MX-JorgeNeural'},
+
+  // French (fr)
+  fr_yvette: {name: 'Yvette', gender: 'female', language: 'fr', neuralShortName: 'fr-FR-YvetteNeural'},
+  fr_yves: {name: 'Yves', gender: 'male', language: 'fr', neuralShortName: 'fr-FR-YvesNeural'},
+
+  // German (de)
+  de_tanja: {name: 'Tanja', gender: 'female', language: 'de', neuralShortName: 'de-DE-TanjaNeural'},
+  de_christoph: {name: 'Christoph', gender: 'male', language: 'de', neuralShortName: 'de-DE-ChristophNeural'},
+
+  // Portuguese (pt)
+  pt_francisca: {name: 'Francisca', gender: 'female', language: 'pt', neuralShortName: 'pt-BR-FranciscaNeural'},
+  pt_antonio: {name: 'Antonio', gender: 'male', language: 'pt', neuralShortName: 'pt-BR-AntonioNeural'},
+
+  // Arabic (ar)
+  ar_zariyah: {name: 'Zariyah', gender: 'female', language: 'ar', neuralShortName: 'ar-SA-ZariyahNeural'},
+  ar_hamed: {name: 'Hamed', gender: 'male', language: 'ar', neuralShortName: 'ar-SA-HamedNeural'},
+
+  // Mandarin (zh)
+  zh_xiaoxiao: {name: 'Xiaoxiao', gender: 'female', language: 'zh', neuralShortName: 'zh-CN-XiaoxiaoNeural'},
+  zh_yunxi: {name: 'Yunxi', gender: 'male', language: 'zh', neuralShortName: 'zh-CN-YunxiNeural'},
+
+  // Tamil (ta)
+  ta_pallavi: {name: 'Pallavi', gender: 'female', language: 'ta', neuralShortName: 'ta-IN-PallaviNeural'},
+  ta_valluvar: {name: 'Valluvar', gender: 'male', language: 'ta', neuralShortName: 'ta-IN-ValluvarNeural'},
+
+  // Telugu (te)
+  te_shruti: {name: 'Shruti', gender: 'female', language: 'te', neuralShortName: 'te-IN-ShrutiNeural'},
+  te_mohan: {name: 'Mohan', gender: 'male', language: 'te', neuralShortName: 'te-IN-MohanNeural'},
+
+  // Bengali (bn)
+  bn_tanishaa: {name: 'Tanishaa', gender: 'female', language: 'bn', neuralShortName: 'bn-IN-TanishaaNeural'},
+  bn_bashkar: {name: 'Bashkar', gender: 'male', language: 'bn', neuralShortName: 'bn-IN-BashkarNeural'},
+
+  // Italian (it)
+  it_isabella: {name: 'Isabella', gender: 'female', language: 'it', neuralShortName: 'it-IT-IsabellaNeural'},
+  it_diego: {name: 'Diego', gender: 'male', language: 'it', neuralShortName: 'it-IT-DiegoNeural'},
+
+  // Legacy persona aliases for stored history compatibility
+  kaori: {name: 'Nanami', gender: 'female', language: 'ja', neuralShortName: 'ja-JP-NanamiNeural'},
+  minho: {name: 'In-Joon', gender: 'male', language: 'ko', neuralShortName: 'ko-KR-InJoonNeural'},
+  elena: {name: 'Yvette', gender: 'female', language: 'fr', neuralShortName: 'fr-FR-YvetteNeural'},
 };
 
 const NEURAL_VOICES_BY_LANG: Record<string, {female: string; male: string}> = {
@@ -118,20 +125,50 @@ function resolveNeuralVoice(
   languageKey: string,
   gender: 'female' | 'male',
 ): string {
-  if (languageKey === 'en' && voiceKey in ENGLISH_NEURAL_VOICES) {
-    return ENGLISH_NEURAL_VOICES[voiceKey];
+  const voice = VOICE_LIBRARY[voiceKey];
+  if (voice && voice.language === languageKey) {
+    return voice.neuralShortName;
   }
   const langEntry = NEURAL_VOICES_BY_LANG[languageKey] || NEURAL_VOICES_BY_LANG.en;
   return gender === 'male' ? langEntry.male : langEntry.female;
 }
 
-async function runSingleEdgeTts(safeText: string, voiceShortName: string): Promise<Buffer | null> {
+function textAlreadyHasTargetNonLatinScript(text: string, languageKey: string): boolean {
+  switch (languageKey) {
+    case 'hi':
+      return /[\u0900-\u097F]/.test(text);
+    case 'ja':
+      return /[\u3040-\u30FF\u4E00-\u9FFF]/.test(text);
+    case 'ko':
+      return /[\uAC00-\uD7AF\u1100-\u11FF]/.test(text);
+    case 'ar':
+      return /[\u0600-\u06FF]/.test(text);
+    case 'zh':
+      return /[\u4E00-\u9FFF]/.test(text);
+    case 'ta':
+      return /[\u0B80-\u0BFF]/.test(text);
+    case 'te':
+      return /[\u0C00-\u0C7F]/.test(text);
+    case 'bn':
+      return /[\u0980-\u09FF]/.test(text);
+    default:
+      return false;
+  }
+}
+
+async function runSingleEdgeTts(
+  safeText: string,
+  voiceShortName: string,
+  pitch = 1.0,
+): Promise<Buffer | null> {
   const tts = new MsEdgeTTS();
   let timer: ReturnType<typeof setTimeout> | null = null;
   try {
+    const pitchHz = Math.round((pitch - 1.0) * 45);
+    const pitchOpt = `${pitchHz >= 0 ? '+' : ''}${pitchHz}Hz`;
     const synthesisPromise = (async (): Promise<Buffer> => {
       await tts.setMetadata(voiceShortName, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
-      const {audioStream} = tts.toStream(safeText);
+      const {audioStream} = tts.toStream(safeText, {pitch: pitchOpt});
       const chunks: Buffer[] = [];
       for await (const chunk of audioStream) {
         chunks.push(Buffer.from(chunk));
@@ -161,6 +198,7 @@ async function synthesizeNeuralAudioMp3(
   rawText: string,
   voiceShortName: string,
   fallbackVoice?: string,
+  pitch = 1.0,
 ): Promise<{ok: boolean; audioBase64?: string}> {
   const safeText = rawText
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, ' ')
@@ -179,7 +217,7 @@ async function synthesizeNeuralAudioMp3(
   ];
 
   for (let i = 0; i < candidates.length; i++) {
-    const buf = await runSingleEdgeTts(safeText, candidates[i]);
+    const buf = await runSingleEdgeTts(safeText, candidates[i], pitch);
     if (buf && buf.length > 0) {
       return {ok: true, audioBase64: buf.toString('base64')};
     }
@@ -682,119 +720,61 @@ async function startServer() {
         : 'natural';
 
     const requestedTextModel = validateModelId(body?.model);
+    const convertToLanguage = body?.convertToLanguage === true;
     const pauseMsBase = pauseStrength === 'dramatic' ? 680 : pauseStrength === 'subtle' ? 220 : 420;
 
     let spokenText = text;
     let segments = [{text, pauseAfterMs: pauseMsBase, emphasis: 'normal'}];
     let modelUsed: string | undefined;
 
-    if (apiKey) {
-      // Step 1: Try OpenRouter native audio models first
-      const audioModels = getPreferredAudioModels();
-      let lastAudioStatus = 0;
+    if (
+      convertToLanguage &&
+      apiKey &&
+      !textAlreadyHasTargetNonLatinScript(text, languageKey)
+    ) {
+      const convertPrompt = [
+        `Translate or adapt the following script into natural, spoken ${languageInfo.name} (written in ${languageInfo.name}'s native script) so it sounds authentic when read aloud by a native ${languageInfo.name} ${voiceInfo.gender} speaker.`,
+        `If the text is already written naturally in ${languageInfo.name}, return it unchanged.`,
+        'Respond strictly with valid JSON only, matching:',
+        '{"spokenText":"the final natural spoken script in target language"}',
+      ].join(' ');
 
-      for (const audioModel of audioModels) {
-        const audioAttempt = await callOpenRouterAudioStream(apiKey, {
-          model: audioModel,
-          modalities: ['text', 'audio'],
-          audio: {
-            voice: voiceInfo.openRouterVoice,
-            format: 'pcm16',
-          },
-          messages: [
-            {
-              role: 'system',
-              content: `You are SONNIXX ${voiceInfo.gender} voice talent "${voiceInfo.name}" (${voiceInfo.persona}). Speak the user's exact words aloud as a ${voiceInfo.gender} speaker in ${languageInfo.name} with ${pauseStrength} pauses and natural human warmth. Do not add commentary or extra phrases; only perform the exact provided script.`,
-            },
-            {
-              role: 'user',
-              content: text,
-            },
-          ],
-        });
+      const conversion = await callOpenRouterWithTextFallback(
+        apiKey,
+        [
+          {role: 'system', content: convertPrompt},
+          {role: 'user', content: text},
+        ],
+        0.25,
+        requestedTextModel,
+      );
 
-        if (audioAttempt.ok && audioAttempt.audioBase64) {
-          res.json({
-            ok: true,
-            mode: 'openrouter-audio',
-            audioBase64: audioAttempt.audioBase64,
-            audioFormat: 'wav',
-            transcript: audioAttempt.transcript || text,
-            voiceId: voiceKey,
-            language: languageKey,
-            bcp47: languageInfo.bcp47,
-            speed,
-            pitch,
-            pauseStrength,
-            modelUsed: audioModel,
-          });
-          return;
-        }
-
-        lastAudioStatus = audioAttempt.status;
-        if (audioAttempt.status === 401 || audioAttempt.status === 403) {
-          break;
-        }
-      }
-
-      if (lastAudioStatus !== 401 && lastAudioStatus !== 403) {
-        // Step 2: OpenRouter AI Prosody & Natural Pause Structuring
-        const prosodyPrompt = [
-          `Prepare this text for natural human speech delivery in ${languageInfo.name} for voice "${voiceInfo.name}" (${voiceInfo.persona}).`,
-          `Keep the meaning identical, fix only obvious typos if needed, and split it into natural spoken phrases with pause durations in milliseconds (around ${pauseMsBase}ms at sentence boundaries).`,
-          'Respond strictly with valid JSON only, matching:',
-          '{"spokenText":"full clean spoken text","segments":[{"text":"phrase","pauseAfterMs":350,"emphasis":"normal|warm|strong"}]}',
-        ].join(' ');
-
-        const textFallback = await callOpenRouterWithTextFallback(
-          apiKey,
-          [
-            {role: 'system', content: prosodyPrompt},
-            {role: 'user', content: text},
-          ],
-          0.2,
-          requestedTextModel,
-        );
-
-        if (textFallback.ok && textFallback.content) {
-          modelUsed = textFallback.modelUsed;
-          const parsed = parseJsonSafe(textFallback.content);
-          if (typeof parsed?.spokenText === 'string' && parsed.spokenText.trim()) {
-            spokenText = parsed.spokenText.trim();
-          }
-          if (Array.isArray(parsed?.segments) && parsed.segments.length > 0) {
-            const validSegs = (parsed.segments as Array<Record<string, unknown>>)
-              .filter((seg) => typeof seg?.text === 'string' && seg.text.trim().length > 0)
-              .slice(0, 80)
-              .map((seg) => ({
-                text: String(seg.text).trim(),
-                pauseAfterMs: clampNumber(seg.pauseAfterMs, 80, 1400, pauseMsBase),
-                emphasis:
-                  seg.emphasis === 'warm' || seg.emphasis === 'strong' ? seg.emphasis : 'normal',
-              }));
-            if (validSegs.length > 0) {
-              segments = validSegs;
-            }
+      if (conversion.ok && conversion.content) {
+        modelUsed = conversion.modelUsed;
+        const parsed = parseJsonSafe(conversion.content);
+        if (typeof parsed?.spokenText === 'string' && parsed.spokenText.trim()) {
+          spokenText = parsed.spokenText.trim();
+        } else {
+          const cleanRaw = conversion.content.trim().replace(/^["']|["']$/g, '');
+          if (cleanRaw && !cleanRaw.startsWith('{')) {
+            spokenText = cleanRaw;
           }
         }
+        segments = [{text: spokenText, pauseAfterMs: pauseMsBase, emphasis: 'normal'}];
       }
     }
 
-    // Step 3: Synthesize real studio MP3 neural audio for the exact selected persona & language
+    // Synthesize authentic MP3 neural audio directly for the exact selected persona & language
     const neuralVoiceName = resolveNeuralVoice(voiceKey, languageKey, voiceInfo.gender);
-    const hasDevanagari = /[\u0900-\u097F]/.test(spokenText);
-    const fallbackNeuralVoice = hasDevanagari
-      ? voiceInfo.gender === 'male'
-        ? 'hi-IN-MadhurNeural'
-        : 'hi-IN-SwaraNeural'
-      : voiceInfo.gender === 'male'
-        ? 'en-US-AndrewNeural'
-        : 'en-US-AriaNeural';
+    const langFallbackEntry = NEURAL_VOICES_BY_LANG[languageKey] || NEURAL_VOICES_BY_LANG.en;
+    const fallbackNeuralVoice =
+      voiceInfo.gender === 'male' ? langFallbackEntry.male : langFallbackEntry.female;
 
     const neuralAudio = await synthesizeNeuralAudioMp3(
       spokenText,
       neuralVoiceName,
       fallbackNeuralVoice,
+      pitch,
     );
 
     if (neuralAudio.ok && neuralAudio.audioBase64) {
@@ -995,8 +975,13 @@ async function startServer() {
         ? parsed.rewrittenScript.trim()
         : result.content.trim();
 
-    const words = rewrittenScript.split(/\s+/).filter(Boolean).length;
-    const estimatedSeconds = Math.max(2, Math.round((words / 145) * 60));
+    const hasCjk = /[\u3040-\u30FF\u4E00-\u9FFF\uAC00-\uD7AF]/.test(rewrittenScript);
+    const spaceWords = rewrittenScript.split(/\s+/).filter(Boolean).length;
+    const compactChars = rewrittenScript.replace(/\s+/g, '').length;
+    const words = hasCjk ? Math.max(spaceWords, Math.round(compactChars / 2.2)) : spaceWords;
+    const estimatedSeconds = hasCjk
+      ? Math.max(2, Math.round(compactChars / 4.8))
+      : Math.max(2, Math.round((spaceWords / 145) * 60));
 
     res.json({
       ok: true,
