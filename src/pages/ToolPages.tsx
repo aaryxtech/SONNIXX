@@ -2,6 +2,7 @@ import React, {useMemo, useState} from 'react';
 import {
   Check,
   Copy,
+  Download,
   Globe,
   Languages,
   Loader2,
@@ -49,6 +50,8 @@ export function TextToSpeechPage({theme, onToggleTheme}: PageProps) {
     isScopePlaying,
     togglePlayPause,
     stopAllPlayback,
+    exportAudio,
+    exportingFormat,
     getExportNotice,
     navigate,
   } = useStudio();
@@ -182,18 +185,29 @@ export function TextToSpeechPage({theme, onToggleTheme}: PageProps) {
                   </span>
                   <div className="flex items-center gap-2">
                     {ttsScopedAudio && (
-                      <button
-                        type="button"
-                        onClick={() => togglePlayPause('tts')}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold bg-[#6E41F7] text-white hover:opacity-90 transition-opacity"
-                      >
-                        {ttsPlaying ? (
-                          <Pause className="w-3.5 h-3.5" />
-                        ) : (
-                          <Play className="w-3.5 h-3.5" />
-                        )}
-                        <span>{ttsPlaying ? 'Pause' : 'Play Voice'}</span>
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => togglePlayPause('tts')}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold bg-[#6E41F7] text-white hover:opacity-90 transition-opacity"
+                        >
+                          {ttsPlaying ? (
+                            <Pause className="w-3.5 h-3.5" />
+                          ) : (
+                            <Play className="w-3.5 h-3.5" />
+                          )}
+                          <span>{ttsPlaying ? 'Pause' : 'Play Voice'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => exportAudio('mp3', 'tts')}
+                          disabled={exportingFormat !== null}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-semibold bg-white dark:bg-[#231C3A] border border-[#DDD0F5] dark:border-[#3A2F5C] text-[#2A233D] dark:text-purple-100 hover:border-[#6E41F7] disabled:opacity-50 transition-colors"
+                        >
+                          <Download className="w-3.5 h-3.5 text-[#6E41F7]" />
+                          <span>{exportingFormat === 'mp3' ? 'Saving...' : 'MP3'}</span>
+                        </button>
+                      </>
                     )}
                     <button
                       type="button"

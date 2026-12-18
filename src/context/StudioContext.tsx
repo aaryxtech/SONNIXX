@@ -16,8 +16,10 @@ import type {
 } from '../types/studio';
 import {
   activatePlaybackAudioSession,
+  base64ToUint8Array,
   computeSyntheticPeaks,
   createAudioBlobUrl,
+  createAudioDataUrl,
   createSilentWavBlobUrl,
   decodeBase64Audio,
   encodeAudioBufferToMp3,
@@ -692,7 +694,10 @@ export function StudioProvider({children}: {children: React.ReactNode}) {
       const src = ctx.createBufferSource();
       src.buffer = buffer;
       src.playbackRate.value = safeRate;
-      src.connect(ctx.destination);
+      const gain = ctx.createGain();
+      gain.gain.value = 1.0;
+      src.connect(gain);
+      gain.connect(ctx.destination);
       webAudioSourceRef.current = src;
 
       const startedCtxTime = ctx.currentTime;
@@ -753,6 +758,10 @@ export function StudioProvider({children}: {children: React.ReactNode}) {
 
       if (result.mode === 'openrouter-audio' && (result.audioBase64 || result.audioUrl)) {
         const audioFormat: 'wav' | 'mp3' = result.audioBase64?.startsWith('UklGR') ? 'wav' : 'mp3';
+        const dataUrl =
+          result.audioBase64 && result.audioBase64.length <= 1_200_000
+            ? createAudioDataUrl(result.audioBase64, audioFormat)
+            : '';
         const blobUrl = result.audioBase64
           ? createAudioBlobUrl(result.audioBase64, audioFormat)
           : '';
@@ -761,8 +770,8 @@ export function StudioProvider({children}: {children: React.ReactNode}) {
           objectUrlByScopeRef.current.global = blobUrl;
         }
 
-        // Prefer real same-origin HTTP MP3 URL with 206 byte-range support on phones
-        const preferredUrl = result.audioUrl || blobUrl;
+        // Prefer self-contained data:/blob: URL so mobile iframes/WebViews never hit cookie or proxy blocks
+        const preferredUrl = dataUrl || blobUrl || result.audioUrl || '';
         setAudioUrlByScope((prev) => ({
           ...prev,
           [scope]: preferredUrl,
@@ -805,30 +814,21 @@ export function StudioProvider({children}: {children: React.ReactNode}) {
         const audioEl = getOrCreateAudioElement();
         if (audioEl && preferredUrl) {
           const runId = ++activeRunIdRef.current;
-          let triedBlobFallback = preferredUrl === blobUrl;
+          let fallbackStarted = false;
           audioEl.src = preferredUrl;
           audioEl.muted = false;
           audioEl.volume = 1;
           audioEl.defaultPlaybackRate = result.controls.speed;
           audioEl.playbackRate = result.controls.speed;
 
-          const fallbackToBlobOrNotice = async () => {
-            if (activeRunIdRef.current !== runId) return;
-            if (!triedBlobFallback && blobUrl) {
-              triedBlobFallback = true;
-              setAudioUrlByScope((prev) => ({...prev, [scope]: blobUrl, global: blobUrl}));
-              audioEl.src = blobUrl;
-              audioEl.muted = false;
-              audioEl.volume = 1;
-              try {
-                await audioEl.play();
-                audioUnlockedRef.current = true;
-                return;
-              } catch {
-                // Continue to WebAudio fallback
-              }
-            }
+          const fallbackToWebAudioOrAltUrl = async () => {
+            if (activeRunIdRef.current !== runId || fallbackStarted) return;
+            fallbackStarted = true;
+            audioEl.onerror = null;
+
+            // 1. Try unlocked Web Audio API (PCM decode) — most reliable on mobile after async fetch
             const fallbackBuf = decodedBuf || (await decodePromise);
+            if (activeRunIdRef.current !== runId) return;
             if (fallbackBuf) {
               const playedViaCtx = await playViaWebAudio(
                 scope,
@@ -838,11 +838,34 @@ export function StudioProvider({children}: {children: React.ReactNode}) {
               );
               if (playedViaCtx) return;
             }
+
+            // 2. Try alternate URL (blobUrl or server audioUrl) in HTML5 <audio>
+            const altUrl =
+              preferredUrl !== blobUrl && blobUrl
+                ? blobUrl
+                : result.audioUrl && preferredUrl !== result.audioUrl
+                  ? result.audioUrl
+                  : '';
+            if (altUrl && activeRunIdRef.current === runId) {
+              setAudioUrlByScope((prev) => ({...prev, [scope]: altUrl, global: altUrl}));
+              audioEl.src = altUrl;
+              audioEl.muted = false;
+              audioEl.volume = 1;
+              try {
+                await audioEl.play();
+                audioUnlockedRef.current = true;
+                return;
+              } catch {
+                // Fall through to clear user prompt
+              }
+            }
+
+            if (activeRunIdRef.current !== runId) return;
             setIsPlaying(false);
             setPlayingScope(null);
             setExportNoticeByScope((prev) => ({
               ...prev,
-              [scope]: 'Audio ready — tap Play or the phone audio bar below (check silent mode & volume).',
+              [scope]: 'Audio ready — tap Play or the audio bar below (check silent switch & volume).',
             }));
           };
 
@@ -868,7 +891,7 @@ export function StudioProvider({children}: {children: React.ReactNode}) {
           };
           audioEl.onerror = () => {
             if (activeRunIdRef.current !== runId) return;
-            void fallbackToBlobOrNotice();
+            void fallbackToWebAudioOrAltUrl();
           };
 
           if (autoPlay) {
@@ -879,7 +902,7 @@ export function StudioProvider({children}: {children: React.ReactNode}) {
               audioUnlockedRef.current = true;
               return;
             } catch {
-              await fallbackToBlobOrNotice();
+              await fallbackToWebAudioOrAltUrl();
             }
           }
           return;
@@ -901,6 +924,10 @@ export function StudioProvider({children}: {children: React.ReactNode}) {
         delete next.global;
         return next;
       });
+      setExportNoticeByScope((prev) => ({
+        ...prev,
+        [scope]: 'Using device speech voice — tap Play if audio did not start automatically.',
+      }));
 
       const voiceMeta = findVoicePersona(result.voiceId);
       const segments = buildSmoothPlayableSegments(
@@ -963,12 +990,16 @@ export function StudioProvider({children}: {children: React.ReactNode}) {
 
       if (targetAudio.mode === 'openrouter-audio' && (targetAudio.audioBase64 || targetAudio.audioUrl)) {
         const audioFormat: 'wav' | 'mp3' = targetAudio.audioBase64?.startsWith('UklGR') ? 'wav' : 'mp3';
+        const dataUrl =
+          targetAudio.audioBase64 && targetAudio.audioBase64.length <= 1_200_000
+            ? createAudioDataUrl(targetAudio.audioBase64, audioFormat)
+            : '';
         let blobUrl = objectUrlByScopeRef.current[scope] || '';
         if (!blobUrl && targetAudio.audioBase64) {
           blobUrl = createAudioBlobUrl(targetAudio.audioBase64, audioFormat);
           objectUrlByScopeRef.current[scope] = blobUrl;
         }
-        const preferredUrl = targetAudio.audioUrl || blobUrl;
+        const preferredUrl = dataUrl || blobUrl || targetAudio.audioUrl || '';
         if (preferredUrl) {
           setAudioUrlByScope((prev) =>
             prev[scope] === preferredUrl ? prev : {...prev, [scope]: preferredUrl},
@@ -993,9 +1024,11 @@ export function StudioProvider({children}: {children: React.ReactNode}) {
         if (audioEl && preferredUrl) {
           stopAllPlayback();
           const runId = ++activeRunIdRef.current;
-          let triedBlob = preferredUrl === blobUrl;
-          const fullPreferred = new URL(preferredUrl, window.location.origin).href;
-          if (audioEl.src !== fullPreferred) {
+          let fallbackStarted = false;
+          const isSameSrc = preferredUrl.startsWith('data:')
+            ? audioEl.src === preferredUrl
+            : audioEl.src === new URL(preferredUrl, window.location.origin).href;
+          if (!isSameSrc) {
             audioEl.src = preferredUrl;
           }
           audioEl.muted = false;
@@ -1014,21 +1047,10 @@ export function StudioProvider({children}: {children: React.ReactNode}) {
           }
 
           const tryFallbackPlay = async () => {
-            if (activeRunIdRef.current !== runId) return;
-            if (!triedBlob && blobUrl) {
-              triedBlob = true;
-              setAudioUrlByScope((prev) => ({...prev, [scope]: blobUrl}));
-              audioEl.src = blobUrl;
-              audioEl.muted = false;
-              audioEl.volume = 1;
-              try {
-                await audioEl.play();
-                audioUnlockedRef.current = true;
-                return;
-              } catch {
-                // Fall through to Web Audio
-              }
-            }
+            if (activeRunIdRef.current !== runId || fallbackStarted) return;
+            fallbackStarted = true;
+            audioEl.onerror = null;
+
             let cachedBuf = decodedBufferByScopeRef.current[scope];
             if (!cachedBuf && targetAudio.audioBase64) {
               try {
@@ -1043,15 +1065,37 @@ export function StudioProvider({children}: {children: React.ReactNode}) {
                 cachedBuf = undefined;
               }
             }
-            if (cachedBuf) {
+            if (cachedBuf && activeRunIdRef.current === runId) {
               const ok = await playViaWebAudio(scope, cachedBuf, controls.speed, resumeAt);
               if (ok) return;
             }
+
+            const altUrl =
+              preferredUrl !== blobUrl && blobUrl
+                ? blobUrl
+                : targetAudio.audioUrl && preferredUrl !== targetAudio.audioUrl
+                  ? targetAudio.audioUrl
+                  : '';
+            if (altUrl && activeRunIdRef.current === runId) {
+              setAudioUrlByScope((prev) => ({...prev, [scope]: altUrl}));
+              audioEl.src = altUrl;
+              audioEl.muted = false;
+              audioEl.volume = 1;
+              try {
+                await audioEl.play();
+                audioUnlockedRef.current = true;
+                return;
+              } catch {
+                // Fall through to user message
+              }
+            }
+
+            if (activeRunIdRef.current !== runId) return;
             setIsPlaying(false);
             setPlayingScope(null);
             setExportNoticeByScope((prev) => ({
               ...prev,
-              [scope]: 'Tap the phone audio bar below to play (check silent mode & volume).',
+              [scope]: 'Tap the audio bar below or download MP3 (check silent switch & volume).',
             }));
           };
 
@@ -1361,6 +1405,28 @@ export function StudioProvider({children}: {children: React.ReactNode}) {
       setExportNoticeByScope((prev) => ({...prev, [scope]: null}));
 
       try {
+        const pitchDelta =
+          targetAudio.mode === 'openrouter-audio' && targetAudio.controls?.pitch
+            ? controls.pitch / targetAudio.controls.pitch
+            : controls.pitch;
+        const speedUnchanged = Math.abs(controls.speed - 1.0) < 0.01;
+        const pitchUnchanged = Math.abs(pitchDelta - 1.0) < 0.01;
+        if (targetAudio.audioBase64 && speedUnchanged && pitchUnchanged) {
+          const sourceFmt: 'wav' | 'mp3' = targetAudio.audioBase64.startsWith('UklGR') ? 'wav' : 'mp3';
+          if (sourceFmt === format) {
+            const bytes = base64ToUint8Array(targetAudio.audioBase64);
+            const directBlob = new Blob([bytes.slice().buffer], {
+              type: format === 'wav' ? 'audio/wav' : 'audio/mpeg',
+            });
+            triggerBlobDownload(directBlob, `sonnixx-${targetAudio.voiceId}-${targetAudio.language}.${format}`);
+            setExportNoticeByScope((prev) => ({
+              ...prev,
+              [scope]: `Downloaded ${format.toUpperCase()} audio successfully.`,
+            }));
+            return;
+          }
+        }
+
         let buf = decodedBufferByScopeRef.current[scope];
 
         // If audio buffer isn't cached yet (e.g. older history clip or translated text), fetch & decode real audio now
@@ -1424,10 +1490,6 @@ export function StudioProvider({children}: {children: React.ReactNode}) {
           return;
         }
 
-        const pitchDelta =
-          targetAudio.mode === 'openrouter-audio' && targetAudio.controls?.pitch
-            ? controls.pitch / targetAudio.controls.pitch
-            : controls.pitch;
         const processedBuffer = await renderAdjustedBuffer(buf, controls.speed, pitchDelta);
         const blob =
           format === 'wav'

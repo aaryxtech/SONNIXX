@@ -218,11 +218,11 @@ function pruneAudioClipCache() {
   }
 }
 
-function storeAudioClip(buffer: Buffer, mime = 'audio/mpeg'): string {
+function storeAudioClip(buffer: Buffer, mime = 'audio/mpeg', ext: 'mp3' | 'wav' = 'mp3'): string {
   pruneAudioClipCache();
   const id = crypto.randomUUID();
   audioClipCache.set(id, {buffer, mime, createdAt: Date.now()});
-  return `/api/studio/audio/${id}.mp3`;
+  return `/api/studio/audio/${id}.${ext}`;
 }
 
 async function synthesizeNeuralAudioMp3(
@@ -640,9 +640,10 @@ async function startServer() {
     });
   });
 
-  app.get('/api/studio/audio/:id.mp3', (req, res) => {
+  app.get('/api/studio/audio/:id.:ext', (req, res) => {
     const clipId = req.params.id;
-    if (!AUDIO_CLIP_ID_REGEX.test(clipId)) {
+    const ext = req.params.ext;
+    if (!AUDIO_CLIP_ID_REGEX.test(clipId) || (ext !== 'mp3' && ext !== 'wav')) {
       res.status(400).end();
       return;
     }
@@ -657,6 +658,7 @@ async function startServer() {
     res.setHeader('Content-Type', entry.mime);
     res.setHeader('Accept-Ranges', 'bytes');
     res.setHeader('Cache-Control', 'private, max-age=1800');
+    res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
     res.setHeader('X-Content-Type-Options', 'nosniff');
 
     const range = req.headers.range;
@@ -883,6 +885,44 @@ async function startServer() {
           'OpenRouter API key is not configured on the server. Set OPENROUTER_API_KEY in your environment secrets.',
       });
       return;
+    }
+
+    // Fallback to OpenRouter native audio synthesis (24kHz PCM WAV) if Edge TTS is unreachable
+    const openRouterVoice = voiceInfo.gender === 'male' ? 'echo' : 'nova';
+    for (const audioModel of getPreferredAudioModels()) {
+      const orAudio = await callOpenRouterAudioStream(apiKey, {
+        model: audioModel,
+        modalities: ['text', 'audio'],
+        audio: {voice: openRouterVoice, format: 'pcm16'},
+        messages: [
+          {
+            role: 'system',
+            content: `You are a text-to-speech narrator speaking as a natural ${voiceInfo.gender} voice in ${languageInfo.name}. Read the user's text aloud verbatim without adding commentary.`,
+          },
+          {role: 'user', content: spokenText},
+        ],
+      });
+      if (orAudio.ok && orAudio.audioBase64) {
+        const wavBuf = Buffer.from(orAudio.audioBase64, 'base64');
+        const wavUrl = storeAudioClip(wavBuf, 'audio/wav', 'wav');
+        res.json({
+          ok: true,
+          mode: 'openrouter-audio',
+          audioBase64: orAudio.audioBase64,
+          audioUrl: wavUrl,
+          audioFormat: 'wav',
+          transcript: spokenText,
+          segments,
+          voiceId: voiceKey,
+          language: languageKey,
+          bcp47: languageInfo.bcp47,
+          speed,
+          pitch,
+          pauseStrength,
+          modelUsed: audioModel,
+        });
+        return;
+      }
     }
 
     res.json({

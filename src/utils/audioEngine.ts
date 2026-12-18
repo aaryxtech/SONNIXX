@@ -2,7 +2,8 @@ import {Mp3Encoder} from '@breezystack/lamejs';
 import type {SpeechSegment} from '../types/studio';
 
 export function base64ToUint8Array(base64: string): Uint8Array {
-  const binary = atob(base64);
+  const clean = base64.replace(/\s+/g, '');
+  const binary = atob(clean);
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i++) {
     bytes[i] = binary.charCodeAt(i);
@@ -97,6 +98,15 @@ export function createSilentWavBlobUrl(): string {
   view.setUint32(40, dataSize, true);
   cachedSilentWavUrl = URL.createObjectURL(new Blob([buf], {type: 'audio/wav'}));
   return cachedSilentWavUrl;
+}
+
+export function createAudioDataUrl(
+  audioBase64: string,
+  audioFormat: 'wav' | 'mp3' = 'mp3',
+): string {
+  const clean = audioBase64.replace(/\s+/g, '');
+  const mimeType = audioFormat === 'wav' ? 'audio/wav' : 'audio/mpeg';
+  return `data:${mimeType};base64,${clean}`;
 }
 
 export function createAudioBlobUrl(
