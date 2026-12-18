@@ -27,6 +27,7 @@ import {
   SUPPORTED_LANGUAGES,
 } from '../data/studioData';
 import type {InfoPageKey, PauseStrength} from '../types/studio';
+import {logAudioDiagnostics} from '../utils/audioEngine';
 
 interface PageProps {
   theme: 'light' | 'dark';
@@ -284,6 +285,7 @@ export function AudioPlayerPage({theme, onToggleTheme}: PageProps) {
     seekAudio,
     loadAudioIntoPlayer,
     stopAllPlayback,
+    registerNativeAudio,
     navigate,
   } = useStudio();
 
@@ -409,11 +411,21 @@ export function AudioPlayerPage({theme, onToggleTheme}: PageProps) {
               <div className="pt-3 border-t border-[#ECE4FA] dark:border-[#2C2442]">
                 <audio
                   key={activeAudioUrl}
+                  ref={(el) => {
+                    if (!el) return;
+                    el.muted = false;
+                    el.volume = 1;
+                    return registerNativeAudio(el);
+                  }}
                   controls
                   playsInline
                   preload="metadata"
                   src={activeAudioUrl}
-                  onPlay={() => stopAllPlayback()}
+                  onPlay={(e) => {
+                    stopAllPlayback(e.currentTarget);
+                    logAudioDiagnostics('native-player-play', e.currentTarget);
+                  }}
+                  onError={(e) => logAudioDiagnostics('native-player-error', e.currentTarget)}
                   className="w-full h-10"
                 />
               </div>

@@ -27,6 +27,7 @@ import {
 } from '../data/studioData';
 import type {RewriteTask, SpeakingStyle} from '../types/studio';
 import {safeJsonFetch} from '../utils/apiClient';
+import {logAudioDiagnostics} from '../utils/audioEngine';
 
 interface PageProps {
   theme: 'light' | 'dark';
@@ -50,6 +51,7 @@ export function TextToSpeechPage({theme, onToggleTheme}: PageProps) {
     isScopePlaying,
     togglePlayPause,
     stopAllPlayback,
+    registerNativeAudio,
     exportAudio,
     exportingFormat,
     getExportNotice,
@@ -226,11 +228,21 @@ export function TextToSpeechPage({theme, onToggleTheme}: PageProps) {
                   <div className="rounded-xl bg-white/85 dark:bg-[#14111E]/90 border border-[#DFD2F6] dark:border-[#342A52] px-2.5 py-2">
                     <audio
                       key={ttsAudioUrl}
+                      ref={(el) => {
+                        if (!el) return;
+                        el.muted = false;
+                        el.volume = 1;
+                        return registerNativeAudio(el);
+                      }}
                       controls
                       playsInline
                       preload="metadata"
                       src={ttsAudioUrl}
-                      onPlay={() => stopAllPlayback()}
+                      onPlay={(e) => {
+                        stopAllPlayback(e.currentTarget);
+                        logAudioDiagnostics('native-tts-play', e.currentTarget);
+                      }}
+                      onError={(e) => logAudioDiagnostics('native-tts-error', e.currentTarget)}
                       className="w-full h-10"
                     />
                   </div>

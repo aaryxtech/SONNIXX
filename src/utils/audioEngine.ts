@@ -119,6 +119,168 @@ export function createAudioBlobUrl(
   return URL.createObjectURL(blob);
 }
 
+export interface ValidatedAudioBlob {
+  blobUrl: string;
+  mimeType: string;
+  byteLength: number;
+  detectedFormat: 'wav' | 'mp3' | 'ogg' | 'mp4' | 'flac' | 'unknown';
+}
+
+function detectAudioMimeFromBytes(
+  bytes: Uint8Array,
+  fallbackFormat: 'wav' | 'mp3' = 'mp3',
+): {mimeType: string; detectedFormat: ValidatedAudioBlob['detectedFormat']} {
+  if (bytes.length >= 12) {
+    // RIFF....WAVE
+    if (
+      bytes[0] === 0x52 &&
+      bytes[1] === 0x49 &&
+      bytes[2] === 0x46 &&
+      bytes[3] === 0x46 &&
+      bytes[8] === 0x57 &&
+      bytes[9] === 0x41 &&
+      bytes[10] === 0x56 &&
+      bytes[11] === 0x45
+    ) {
+      return {mimeType: 'audio/wav', detectedFormat: 'wav'};
+    }
+    // OggS
+    if (bytes[0] === 0x4f && bytes[1] === 0x67 && bytes[2] === 0x67 && bytes[3] === 0x53) {
+      return {mimeType: 'audio/ogg', detectedFormat: 'ogg'};
+    }
+    // fLaC
+    if (bytes[0] === 0x66 && bytes[1] === 0x4c && bytes[2] === 0x61 && bytes[3] === 0x43) {
+      return {mimeType: 'audio/flac', detectedFormat: 'flac'};
+    }
+    // ....ftyp (MP4/M4A)
+    if (bytes[4] === 0x66 && bytes[5] === 0x74 && bytes[6] === 0x79 && bytes[7] === 0x70) {
+      return {mimeType: 'audio/mp4', detectedFormat: 'mp4'};
+    }
+  }
+  if (bytes.length >= 3) {
+    // ID3 tag
+    if (bytes[0] === 0x49 && bytes[1] === 0x44 && bytes[2] === 0x33) {
+      return {mimeType: 'audio/mpeg', detectedFormat: 'mp3'};
+    }
+    // Raw MPEG frame sync (11 set bits: 0xFF followed by 0xE0..0xFF)
+    if (bytes[0] === 0xff && (bytes[1] & 0xe0) === 0xe0) {
+      return {mimeType: 'audio/mpeg', detectedFormat: 'mp3'};
+    }
+  }
+  return {
+    mimeType: fallbackFormat === 'wav' ? 'audio/wav' : 'audio/mpeg',
+    detectedFormat: 'unknown',
+  };
+}
+
+export function canBrowserPlayMime(mimeType: string): string {
+  if (typeof document === 'undefined') return 'unknown';
+  try {
+    const probe = document.createElement('audio');
+    return probe.canPlayType(mimeType) || 'no';
+  } catch {
+    return 'unknown';
+  }
+}
+
+export function validateAndCreateAudioBlobUrl(
+  audioBase64: string,
+  declaredFormat: 'wav' | 'mp3' = 'mp3',
+): ValidatedAudioBlob | null {
+  try {
+    const bytes = base64ToUint8Array(audioBase64);
+    if (bytes.byteLength < 64) {
+      console.warn('[SONNIXX Audio] Rejected audio payload: too small', {
+        byteLength: bytes.byteLength,
+      });
+      return null;
+    }
+    const {mimeType, detectedFormat} = detectAudioMimeFromBytes(bytes, declaredFormat);
+    const blob = new Blob([bytes.slice().buffer], {type: mimeType});
+    if (blob.size < 64) {
+      console.warn('[SONNIXX Audio] Rejected audio blob: invalid size', {blobSize: blob.size});
+      return null;
+    }
+    const blobUrl = URL.createObjectURL(blob);
+    console.info('[SONNIXX Audio] Created Blob URL', {
+      declaredFormat,
+      detectedFormat,
+      mimeType,
+      byteLength: blob.size,
+      canPlayType: canBrowserPlayMime(mimeType),
+      blobUrlPreview: blobUrl.slice(0, 64),
+    });
+    return {blobUrl, mimeType, byteLength: blob.size, detectedFormat};
+  } catch (err) {
+    console.error('[SONNIXX Audio] Failed to decode base64 audio into Blob URL', err);
+    return null;
+  }
+}
+
+export function logAudioDiagnostics(
+  eventLabel: string,
+  audioEl: HTMLAudioElement | null,
+  rejectionError?: unknown,
+): void {
+  const errObj =
+    rejectionError instanceof Error
+      ? {name: rejectionError.name, message: rejectionError.message}
+      : rejectionError
+        ? {name: 'UnknownError', message: String(rejectionError)}
+        : null;
+
+  const src = audioEl?.currentSrc || audioEl?.src || '';
+  const safeSrc = src.startsWith('data:')
+    ? `${src.slice(0, 48)}...(${src.length} chars)`
+    : src.slice(0, 120);
+
+  const payload = {
+    event: eventLabel,
+    readyState: audioEl?.readyState ?? null,
+    networkState: audioEl?.networkState ?? null,
+    duration: audioEl?.duration ?? null,
+    error: audioEl?.error
+      ? {code: audioEl.error.code, message: audioEl.error.message || 'MediaError'}
+      : null,
+    currentSrc: safeSrc,
+    paused: audioEl?.paused ?? null,
+    muted: audioEl?.muted ?? null,
+    volume: audioEl?.volume ?? null,
+    currentTime: audioEl?.currentTime ?? null,
+    rejectionName: errObj?.name ?? null,
+    rejectionMessage: errObj?.message ?? null,
+  };
+
+  if (errObj || audioEl?.error) {
+    console.error('[SONNIXX Audio Diagnostic]', payload);
+  } else {
+    console.info('[SONNIXX Audio Diagnostic]', payload);
+  }
+}
+
+export function formatMediaErrorMessage(
+  audioEl: HTMLAudioElement | null,
+  rejectionError?: unknown,
+): string {
+  if (rejectionError instanceof Error) {
+    if (rejectionError.name === 'NotAllowedError') {
+      return 'Playback blocked by browser — tap Play to listen.';
+    }
+    if (rejectionError.name === 'NotSupportedError') {
+      return 'This browser could not decode the audio format. Try downloading MP3.';
+    }
+    if (rejectionError.name === 'AbortError') {
+      return 'Playback was interrupted — tap Play to retry.';
+    }
+  }
+  const code = audioEl?.error?.code;
+  if (code === 1) return 'Audio loading was aborted — tap Play to retry.';
+  if (code === 2) return 'Network error while loading audio. Please try again.';
+  if (code === 3) return 'Audio decoding failed on this device. Try downloading MP3.';
+  if (code === 4) return 'Audio source format is not supported on this browser.';
+  return 'Could not play audio on this device. Tap Play again or download MP3.';
+}
+
 export async function decodeBase64Audio(
   audioBase64: string,
   audioFormat: 'wav' | 'mp3' = 'mp3',

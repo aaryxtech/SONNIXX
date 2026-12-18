@@ -14,6 +14,7 @@ import {
 import {findVoicePersona} from '../data/studioData';
 import {useStudio} from '../context/StudioContext';
 import type {AudioScope, PageRoute} from '../types/studio';
+import {logAudioDiagnostics} from '../utils/audioEngine';
 import {
   AudioWaveAccent,
   PeekingPixelCat,
@@ -336,6 +337,7 @@ export function InlineAudioPlayerCard({scope = 'global'}: {scope?: AudioScope}) 
     seekAudio,
     clearScopeAudio,
     stopAllPlayback,
+    registerNativeAudio,
     exportAudio,
     exportingFormat,
     navigate,
@@ -516,11 +518,21 @@ export function InlineAudioPlayerCard({scope = 'global'}: {scope?: AudioScope}) 
         <div className="rounded-xl bg-white/80 dark:bg-[#14111E]/85 border border-[#E5DAF6] dark:border-[#2E2547] px-3 py-2 space-y-1">
           <audio
             key={scopedAudioUrl}
+            ref={(el) => {
+              if (!el) return;
+              el.muted = false;
+              el.volume = 1;
+              return registerNativeAudio(el);
+            }}
             controls
             playsInline
             preload="metadata"
             src={scopedAudioUrl}
-            onPlay={() => stopAllPlayback()}
+            onPlay={(e) => {
+              stopAllPlayback(e.currentTarget);
+              logAudioDiagnostics('native-inline-play', e.currentTarget);
+            }}
+            onError={(e) => logAudioDiagnostics('native-inline-error', e.currentTarget)}
             className="w-full h-10"
           />
         </div>
