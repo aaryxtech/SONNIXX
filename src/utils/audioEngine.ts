@@ -42,10 +42,12 @@ export function computeSyntheticPeaks(text: string, barCount = 48): number[] {
 
 export async function decodeBase64Audio(
   audioBase64: string,
+  audioFormat: 'wav' | 'mp3' = 'mp3',
 ): Promise<{buffer: AudioBuffer; peaks: number[]; blobUrl: string}> {
   const bytes = base64ToUint8Array(audioBase64);
   const copyBuffer = bytes.slice().buffer;
-  const blob = new Blob([copyBuffer], {type: 'audio/wav'});
+  const mimeType = audioFormat === 'wav' ? 'audio/wav' : 'audio/mpeg';
+  const blob = new Blob([copyBuffer], {type: mimeType});
   const blobUrl = URL.createObjectURL(blob);
 
   const AudioCtx = window.AudioContext || (window as unknown as {webkitAudioContext: typeof AudioContext}).webkitAudioContext;

@@ -20,7 +20,7 @@ import {
   SubpageHero,
 } from '../components/PageShell';
 import {useStudio} from '../context/StudioContext';
-import {INFO_PAGES, VOICE_PERSONAS} from '../data/studioData';
+import {INFO_PAGES, SUPPORTED_LANGUAGES, VOICE_PERSONAS} from '../data/studioData';
 import type {InfoPageKey, PauseStrength} from '../types/studio';
 
 interface PageProps {
@@ -33,6 +33,7 @@ export function SpeechControlsPage({theme, onToggleTheme}: PageProps) {
     controls,
     setControls,
     selectedLanguage,
+    setSelectedLanguage,
     selectedVoiceId,
     setSelectedVoiceId,
     generateSpeech,
@@ -162,18 +163,32 @@ export function SpeechControlsPage({theme, onToggleTheme}: PageProps) {
             <div className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="font-display font-bold text-lg">Live Calibration Test</h2>
-                <select
-                  aria-label="Test voice persona"
-                  value={selectedVoiceId}
-                  onChange={(e) => setSelectedVoiceId(e.target.value)}
-                  className="rounded-lg border border-[#E4DBD0] dark:border-[#342B4B] bg-white dark:bg-[#14111E] px-2.5 py-1.5 text-xs font-medium"
-                >
-                  {VOICE_PERSONAS.map((v) => (
-                    <option key={v.id} value={v.id}>
-                      {v.name} ({v.genderHint === 'male' ? 'Male' : 'Female'})
-                    </option>
-                  ))}
-                </select>
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    aria-label="Test language"
+                    value={selectedLanguage}
+                    onChange={(e) => setSelectedLanguage(e.target.value)}
+                    className="rounded-lg border border-[#E4DBD0] dark:border-[#342B4B] bg-white dark:bg-[#14111E] px-2.5 py-1.5 text-xs font-medium"
+                  >
+                    {SUPPORTED_LANGUAGES.map((l) => (
+                      <option key={l.code} value={l.code}>
+                        {l.name}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    aria-label="Test voice persona"
+                    value={selectedVoiceId}
+                    onChange={(e) => setSelectedVoiceId(e.target.value)}
+                    className="rounded-lg border border-[#E4DBD0] dark:border-[#342B4B] bg-white dark:bg-[#14111E] px-2.5 py-1.5 text-xs font-medium"
+                  >
+                    {VOICE_PERSONAS.map((v) => (
+                      <option key={v.id} value={v.id}>
+                        {v.name} ({v.genderHint === 'male' ? 'Male' : 'Female'})
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
               <p className="text-xs text-[#645E75] dark:text-purple-200/75">
                 Hear your current Speed, Pitch, and Pause settings right away.

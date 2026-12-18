@@ -1,6 +1,6 @@
 import 'dotenv/config';
 import express, {type NextFunction, type Request, type Response} from 'express';
-import fs from 'fs';
+import {MsEdgeTTS, OUTPUT_FORMAT} from 'msedge-tts';
 import path from 'path';
 import {fileURLToPath} from 'url';
 
@@ -85,6 +85,112 @@ const VOICE_LIBRARY: Record<
   },
 };
 
+const ENGLISH_NEURAL_VOICES: Record<string, string> = {
+  aria: 'en-US-AriaNeural',
+  marcus: 'en-US-AndrewNeural',
+  kaori: 'en-US-JennyNeural',
+  arjun: 'en-IN-PrabhatNeural',
+  sofia: 'en-US-AvaNeural',
+  minho: 'en-US-BrianNeural',
+  elena: 'en-US-EmmaNeural',
+  devon: 'en-US-ChristopherNeural',
+};
+
+const NEURAL_VOICES_BY_LANG: Record<string, {female: string; male: string}> = {
+  en: {female: 'en-US-AriaNeural', male: 'en-US-AndrewNeural'},
+  hi: {female: 'hi-IN-SwaraNeural', male: 'hi-IN-MadhurNeural'},
+  ja: {female: 'ja-JP-NanamiNeural', male: 'ja-JP-KeitaNeural'},
+  ko: {female: 'ko-KR-SunHiNeural', male: 'ko-KR-InJoonNeural'},
+  es: {female: 'es-ES-ElviraNeural', male: 'es-ES-AlvaroNeural'},
+  fr: {female: 'fr-FR-YvetteNeural', male: 'fr-FR-YvesNeural'},
+  de: {female: 'de-DE-TanjaNeural', male: 'de-DE-ChristophNeural'},
+  pt: {female: 'pt-BR-FranciscaNeural', male: 'pt-BR-AntonioNeural'},
+  ar: {female: 'ar-SA-ZariyahNeural', male: 'ar-SA-HamedNeural'},
+  zh: {female: 'zh-CN-XiaoxiaoNeural', male: 'zh-CN-YunxiNeural'},
+  ta: {female: 'ta-IN-PallaviNeural', male: 'ta-IN-ValluvarNeural'},
+  te: {female: 'te-IN-ShrutiNeural', male: 'te-IN-MohanNeural'},
+  bn: {female: 'bn-IN-TanishaaNeural', male: 'bn-IN-BashkarNeural'},
+  it: {female: 'it-IT-IsabellaNeural', male: 'it-IT-DiegoNeural'},
+};
+
+function resolveNeuralVoice(
+  voiceKey: string,
+  languageKey: string,
+  gender: 'female' | 'male',
+): string {
+  if (languageKey === 'en' && voiceKey in ENGLISH_NEURAL_VOICES) {
+    return ENGLISH_NEURAL_VOICES[voiceKey];
+  }
+  const langEntry = NEURAL_VOICES_BY_LANG[languageKey] || NEURAL_VOICES_BY_LANG.en;
+  return gender === 'male' ? langEntry.male : langEntry.female;
+}
+
+async function runSingleEdgeTts(safeText: string, voiceShortName: string): Promise<Buffer | null> {
+  const tts = new MsEdgeTTS();
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  try {
+    const synthesisPromise = (async (): Promise<Buffer> => {
+      await tts.setMetadata(voiceShortName, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
+      const {audioStream} = tts.toStream(safeText);
+      const chunks: Buffer[] = [];
+      for await (const chunk of audioStream) {
+        chunks.push(Buffer.from(chunk));
+      }
+      return Buffer.concat(chunks);
+    })();
+
+    const timeoutPromise = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error('TTS timeout')), 18000);
+    });
+
+    const audioBuffer = await Promise.race([synthesisPromise, timeoutPromise]);
+    return audioBuffer.length > 0 ? audioBuffer : null;
+  } catch {
+    return null;
+  } finally {
+    if (timer) clearTimeout(timer);
+    try {
+      tts.close();
+    } catch {
+      // Ignore close failure
+    }
+  }
+}
+
+async function synthesizeNeuralAudioMp3(
+  rawText: string,
+  voiceShortName: string,
+  fallbackVoice?: string,
+): Promise<{ok: boolean; audioBase64?: string}> {
+  const safeText = rawText
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+
+  if (!safeText) return {ok: false};
+
+  const candidates = [
+    voiceShortName,
+    voiceShortName,
+    ...(fallbackVoice && fallbackVoice !== voiceShortName ? [fallbackVoice] : []),
+  ];
+
+  for (let i = 0; i < candidates.length; i++) {
+    const buf = await runSingleEdgeTts(safeText, candidates[i]);
+    if (buf && buf.length > 0) {
+      return {ok: true, audioBase64: buf.toString('base64')};
+    }
+    if (i < candidates.length - 1) {
+      await new Promise((r) => setTimeout(r, 150));
+    }
+  }
+
+  return {ok: false};
+}
+
 const ALLOWED_STYLES = new Set([
   'conversational',
   'podcast',
@@ -103,12 +209,12 @@ const ALLOWED_REWRITE_TASKS = new Set([
   'expand_script',
 ]);
 
-function getOpenRouterApiKey(): string {
+function getOpenRouterApiKey() {
   const key = process.env.OPENROUTER_API_KEY;
   return typeof key === 'string' ? key.trim() : '';
 }
 
-function getPreferredTextModels(): string[] {
+function getPreferredTextModels() {
   const configured = process.env.OPENROUTER_MODEL?.trim();
   const defaults = [
     'openai/gpt-4o-mini',
@@ -118,7 +224,7 @@ function getPreferredTextModels(): string[] {
   return configured ? [configured, ...defaults] : defaults;
 }
 
-function getPreferredAudioModels(): string[] {
+function getPreferredAudioModels() {
   const configured = process.env.OPENROUTER_AUDIO_MODEL?.trim();
   const defaults = [
     'openai/gpt-4o-audio-preview',
@@ -127,8 +233,8 @@ function getPreferredAudioModels(): string[] {
   return Array.from(new Set(configured ? [configured, ...defaults] : defaults));
 }
 
-function sanitizeErrorText(raw: string): string {
-  return raw
+function sanitizeErrorText(raw: unknown): string {
+  return String(raw || '')
     .replace(/sk-or-[a-zA-Z0-9_-]+/gi, '[REDACTED]')
     .replace(/sk-[a-zA-Z0-9_-]{12,}/gi, '[REDACTED]')
     .replace(/Bearer\s+[a-zA-Z0-9._-]+/gi, 'Bearer [REDACTED]')
@@ -160,7 +266,7 @@ function validateModelId(value: unknown): string | null {
   return trimmed;
 }
 
-function parseJsonSafe<T>(text: string): T | null {
+function parseJsonSafe(text: string): Record<string, unknown> | null {
   try {
     const cleaned = text
       .trim()
@@ -168,24 +274,23 @@ function parseJsonSafe<T>(text: string): T | null {
       .replace(/^```\s*/i, '')
       .replace(/\s*```$/i, '')
       .trim();
-    return JSON.parse(cleaned) as T;
+    return JSON.parse(cleaned) as Record<string, unknown>;
   } catch {
     const match = text.match(/\{[\s\S]*\}/);
     if (!match) return null;
     try {
-      return JSON.parse(match[0]) as T;
+      return JSON.parse(match[0]) as Record<string, unknown>;
     } catch {
       return null;
     }
   }
 }
 
-// Simple bounded in-memory sliding-window rate limiter per client IP
 const rateLimitWindowMs = 60_000;
 const rateLimitMax = 35;
 const rateBuckets = new Map<string, number[]>();
 
-function rateLimitMiddleware(req: Request, res: Response, next: NextFunction): void {
+function rateLimitMiddleware(req: Request, res: Response, next: NextFunction) {
   const now = Date.now();
   const clientIp = req.ip || 'unknown';
   const timestamps = (rateBuckets.get(clientIp) || []).filter(
@@ -203,7 +308,6 @@ function rateLimitMiddleware(req: Request, res: Response, next: NextFunction): v
   timestamps.push(now);
   rateBuckets.set(clientIp, timestamps);
 
-  // Prevent unbounded memory growth across many ephemeral IPs
   if (rateBuckets.size > 2000) {
     for (const [ip, hits] of rateBuckets.entries()) {
       const fresh = hits.filter((ts) => now - ts < rateLimitWindowMs);
@@ -218,7 +322,7 @@ function rateLimitMiddleware(req: Request, res: Response, next: NextFunction): v
   next();
 }
 
-function studioGuardMiddleware(req: Request, res: Response, next: NextFunction): void {
+function studioGuardMiddleware(req: Request, res: Response, next: NextFunction) {
   if (req.headers['x-requested-with'] !== 'sonixx-studio') {
     res.status(403).json({error: 'Missing required studio request header.'});
     return;
@@ -231,29 +335,10 @@ function studioGuardMiddleware(req: Request, res: Response, next: NextFunction):
   next();
 }
 
-interface OpenRouterChoice {
-  message?: {
-    content?: string | Array<{type?: string; text?: string}>;
-    audio?: {
-      data?: string;
-      transcript?: string;
-      format?: string;
-    };
-  };
-}
-
-interface OpenRouterResponse {
-  choices?: OpenRouterChoice[];
-  error?: {
-    message?: string;
-    code?: number | string;
-  };
-}
-
 async function callOpenRouter(
   apiKey: string,
   payload: Record<string, unknown>,
-): Promise<{ok: boolean; status: number; data?: OpenRouterResponse; error?: string}> {
+): Promise<{ok: boolean; status: number; data?: Record<string, unknown>; error?: string}> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
@@ -271,7 +356,7 @@ async function callOpenRouter(
       signal: controller.signal,
     });
 
-    const json = (await response.json().catch(() => ({}))) as OpenRouterResponse;
+    const json = await response.json().catch(() => ({}));
     if (!response.ok) {
       const errMsg = sanitizeErrorText(
         json?.error?.message || `OpenRouter request failed with status ${response.status}.`,
@@ -332,7 +417,7 @@ async function callOpenRouterAudioStream(
     });
 
     if (!response.ok || !response.body) {
-      const json = (await response.json().catch(() => ({}))) as OpenRouterResponse;
+      const json = (await response.json().catch(() => ({}))) as {error?: {message?: string}};
       return {
         ok: false,
         status: response.status,
@@ -361,14 +446,7 @@ async function callOpenRouterAudioStream(
         const dataStr = trimmed.slice(5).trim();
         if (!dataStr || dataStr === '[DONE]') continue;
         try {
-          const parsed = JSON.parse(dataStr) as {
-            choices?: Array<{
-              delta?: {
-                content?: string;
-                audio?: {data?: string; transcript?: string};
-              };
-            }>;
-          };
+          const parsed = JSON.parse(dataStr);
           const delta = parsed?.choices?.[0]?.delta;
           if (typeof delta?.audio?.data === 'string' && delta.audio.data.length > 0) {
             pcmChunks.push(Buffer.from(delta.audio.data, 'base64'));
@@ -379,7 +457,7 @@ async function callOpenRouterAudioStream(
             transcript += delta.content;
           }
         } catch {
-          // Ignore malformed SSE comment/keepalive lines
+          // Ignore malformed SSE lines
         }
       }
     }
@@ -407,7 +485,7 @@ async function callOpenRouterAudioStream(
   }
 }
 
-function extractTextContent(choice?: OpenRouterChoice): string {
+function extractTextContent(choice: {message?: {content?: unknown}} | undefined): string {
   const content = choice?.message?.content;
   if (typeof content === 'string') return content;
   if (Array.isArray(content)) {
@@ -420,9 +498,9 @@ function extractTextContent(choice?: OpenRouterChoice): string {
 
 async function callOpenRouterWithTextFallback(
   apiKey: string,
-  messages: Array<{role: 'system' | 'user'; content: string}>,
+  messages: Array<{role: string; content: string}>,
   temperature = 0.4,
-  requestedModel?: string | null,
+  requestedModel: string | null = null,
 ): Promise<{ok: boolean; content?: string; modelUsed?: string; error?: string; status?: number}> {
   const models = Array.from(
     new Set([
@@ -441,7 +519,8 @@ async function callOpenRouterWithTextFallback(
       max_tokens: 1800,
     });
     if (result.ok) {
-      const text = extractTextContent(result.data?.choices?.[0]).trim();
+      const choices = result.data?.choices as Array<{message?: {content?: unknown}}> | undefined;
+      const text = extractTextContent(choices?.[0]).trim();
       if (text) {
         return {ok: true, content: text, modelUsed: model};
       }
@@ -451,7 +530,6 @@ async function callOpenRouterWithTextFallback(
       if (result.status === 401 || result.status === 403) {
         break;
       }
-      // If user explicitly requested a model and it failed, don't silently mask unless it's unavailable
       if (requestedModel && model === requestedModel && models.length > 1) {
         continue;
       }
@@ -461,12 +539,12 @@ async function callOpenRouterWithTextFallback(
   return {ok: false, error: lastError, status: lastStatus};
 }
 
-async function startServer(): Promise<void> {
+async function startServer() {
   const app = express();
   app.set('trust proxy', 1);
   app.disable('x-powered-by');
 
-  app.use((_req: Request, res: Response, next: NextFunction) => {
+  app.use((_req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.setHeader('Permissions-Policy', 'camera=(), geolocation=(), microphone=()');
@@ -474,27 +552,25 @@ async function startServer(): Promise<void> {
     next();
   });
 
-  app.use('/api', (_req: Request, res: Response, next: NextFunction) => {
+  app.use('/api', (_req, res, next) => {
     res.setHeader('Cache-Control', 'no-store');
     next();
   });
 
   app.use(express.json({limit: '64kb'}));
 
-  app.get('/api/health', (_req: Request, res: Response) => {
+  app.get('/api/health', (_req, res) => {
     res.json({
       ok: true,
       apiConfigured: Boolean(getOpenRouterApiKey()),
     });
   });
 
-  let cachedModels: {
-    expiresAt: number;
-    models: Array<{id: string; name: string; supportsAudio: boolean; isFree: boolean}>;
-  } | null = null;
+  type StudioModelItem = {id: string; name: string; supportsAudio: boolean; isFree: boolean};
+  let cachedModels: {expiresAt: number; models: StudioModelItem[]} | null = null;
 
-  app.get('/api/studio/models', async (_req: Request, res: Response) => {
-    const curated = [
+  app.get('/api/studio/models', async (_req, res) => {
+    const curated: StudioModelItem[] = [
       {id: 'openai/gpt-4o-mini', name: 'OpenAI GPT-4o Mini', supportsAudio: false, isFree: false},
       {id: 'google/gemini-2.0-flash-001', name: 'Google Gemini 2.0 Flash', supportsAudio: false, isFree: false},
       {id: 'anthropic/claude-3.5-haiku', name: 'Claude 3.5 Haiku', supportsAudio: false, isFree: false},
@@ -532,13 +608,13 @@ async function startServer(): Promise<void> {
         data?: Array<{
           id?: string;
           name?: string;
-          architecture?: {output_modalities?: string[]; modality?: string};
+          architecture?: {output_modalities?: string[]};
           pricing?: {prompt?: string; completion?: string};
         }>;
       };
       const rawList = Array.isArray(payload?.data) ? payload.data : [];
       const seen = new Set<string>();
-      const combined: Array<{id: string; name: string; supportsAudio: boolean; isFree: boolean}> = [];
+      const combined: StudioModelItem[] = [];
 
       for (const item of curated) {
         seen.add(item.id);
@@ -575,52 +651,45 @@ async function startServer(): Promise<void> {
     }
   });
 
-  app.post(
-    '/api/studio/tts',
-    rateLimitMiddleware,
-    studioGuardMiddleware,
-    async (req: Request, res: Response) => {
-      const apiKey = getOpenRouterApiKey();
-      if (!apiKey) {
-        res.status(503).json({
-          error:
-            'OpenRouter API key is not configured on the server. Set OPENROUTER_API_KEY in your environment secrets.',
-        });
-        return;
-      }
+  app.post('/api/studio/tts', rateLimitMiddleware, studioGuardMiddleware, async (req, res) => {
+    const apiKey = getOpenRouterApiKey();
+    const body = req.body || {};
+    const text = validateTextInput(body?.text);
+    if (!text) {
+      res.status(400).json({
+        error: `Please provide text between 1 and ${MAX_TEXT_LENGTH} characters.`,
+      });
+      return;
+    }
 
-      const body = req.body as Record<string, unknown>;
-      const text = validateTextInput(body?.text);
-      if (!text) {
-        res.status(400).json({
-          error: `Please provide text between 1 and ${MAX_TEXT_LENGTH} characters.`,
-        });
-        return;
-      }
+    const languageKey =
+      typeof body?.language === 'string' && body.language in SUPPORTED_LANGUAGES
+        ? body.language
+        : 'en';
+    const languageInfo = SUPPORTED_LANGUAGES[languageKey];
 
-      const languageKey =
-        typeof body?.language === 'string' && body.language in SUPPORTED_LANGUAGES
-          ? body.language
-          : 'en';
-      const languageInfo = SUPPORTED_LANGUAGES[languageKey];
+    const voiceKey =
+      typeof body?.voiceId === 'string' && body.voiceId in VOICE_LIBRARY
+        ? body.voiceId
+        : 'aria';
+    const voiceInfo = VOICE_LIBRARY[voiceKey];
 
-      const voiceKey =
-        typeof body?.voiceId === 'string' && body.voiceId in VOICE_LIBRARY
-          ? body.voiceId
-          : 'aria';
-      const voiceInfo = VOICE_LIBRARY[voiceKey];
+    const speed = clampNumber(body?.speed, 0.5, 2.0, 1.0);
+    const pitch = clampNumber(body?.pitch, 0.5, 1.5, 1.0);
+    const pauseStrength =
+      typeof body?.pauseStrength === 'string' && ALLOWED_PAUSE_STRENGTHS.has(body.pauseStrength)
+        ? body.pauseStrength
+        : 'natural';
 
-      const speed = clampNumber(body?.speed, 0.5, 2.0, 1.0);
-      const pitch = clampNumber(body?.pitch, 0.5, 1.5, 1.0);
-      const pauseStrength =
-        typeof body?.pauseStrength === 'string' &&
-        ALLOWED_PAUSE_STRENGTHS.has(body.pauseStrength)
-          ? body.pauseStrength
-          : 'natural';
+    const requestedTextModel = validateModelId(body?.model);
+    const pauseMsBase = pauseStrength === 'dramatic' ? 680 : pauseStrength === 'subtle' ? 220 : 420;
 
-      const requestedTextModel = validateModelId(body?.model);
+    let spokenText = text;
+    let segments = [{text, pauseAfterMs: pauseMsBase, emphasis: 'normal'}];
+    let modelUsed: string | undefined;
 
-      // Step 1: Automatically try OpenRouter native audio voice models via streaming PCM16 -> WAV
+    if (apiKey) {
+      // Step 1: Try OpenRouter native audio models first
       const audioModels = getPreferredAudioModels();
       let lastAudioStatus = 0;
 
@@ -668,70 +737,73 @@ async function startServer(): Promise<void> {
         }
       }
 
-      // If key itself is invalid/unauthorized, report directly without leaking key
-      if (lastAudioStatus === 401 || lastAudioStatus === 403) {
-        res.status(401).json({
-          error: 'OpenRouter rejected the server API key. Verify OPENROUTER_API_KEY in secrets.',
-        });
-        return;
+      if (lastAudioStatus !== 401 && lastAudioStatus !== 403) {
+        // Step 2: OpenRouter AI Prosody & Natural Pause Structuring
+        const prosodyPrompt = [
+          `Prepare this text for natural human speech delivery in ${languageInfo.name} for voice "${voiceInfo.name}" (${voiceInfo.persona}).`,
+          `Keep the meaning identical, fix only obvious typos if needed, and split it into natural spoken phrases with pause durations in milliseconds (around ${pauseMsBase}ms at sentence boundaries).`,
+          'Respond strictly with valid JSON only, matching:',
+          '{"spokenText":"full clean spoken text","segments":[{"text":"phrase","pauseAfterMs":350,"emphasis":"normal|warm|strong"}]}',
+        ].join(' ');
+
+        const textFallback = await callOpenRouterWithTextFallback(
+          apiKey,
+          [
+            {role: 'system', content: prosodyPrompt},
+            {role: 'user', content: text},
+          ],
+          0.2,
+          requestedTextModel,
+        );
+
+        if (textFallback.ok && textFallback.content) {
+          modelUsed = textFallback.modelUsed;
+          const parsed = parseJsonSafe(textFallback.content);
+          if (typeof parsed?.spokenText === 'string' && parsed.spokenText.trim()) {
+            spokenText = parsed.spokenText.trim();
+          }
+          if (Array.isArray(parsed?.segments) && parsed.segments.length > 0) {
+            const validSegs = (parsed.segments as Array<Record<string, unknown>>)
+              .filter((seg) => typeof seg?.text === 'string' && seg.text.trim().length > 0)
+              .slice(0, 80)
+              .map((seg) => ({
+                text: String(seg.text).trim(),
+                pauseAfterMs: clampNumber(seg.pauseAfterMs, 80, 1400, pauseMsBase),
+                emphasis:
+                  seg.emphasis === 'warm' || seg.emphasis === 'strong' ? seg.emphasis : 'normal',
+              }));
+            if (validSegs.length > 0) {
+              segments = validSegs;
+            }
+          }
+        }
       }
+    }
 
-      // Step 2: OpenRouter AI Prosody & Natural Pause Structuring fallback (works on all OpenRouter tiers including free models)
-      const pauseMsBase = pauseStrength === 'dramatic' ? 680 : pauseStrength === 'subtle' ? 220 : 420;
-      const prosodyPrompt = [
-        `Prepare this text for natural human speech delivery in ${languageInfo.name} for voice "${voiceInfo.name}" (${voiceInfo.persona}).`,
-        `Keep the meaning identical, fix only obvious typos if needed, and split it into natural spoken phrases with pause durations in milliseconds (around ${pauseMsBase}ms at sentence boundaries).`,
-        'Respond strictly with valid JSON only, matching:',
-        '{"spokenText":"full clean spoken text","segments":[{"text":"phrase","pauseAfterMs":350,"emphasis":"normal|warm|strong"}]}',
-      ].join(' ');
+    // Step 3: Synthesize real studio MP3 neural audio for the exact selected persona & language
+    const neuralVoiceName = resolveNeuralVoice(voiceKey, languageKey, voiceInfo.gender);
+    const hasDevanagari = /[\u0900-\u097F]/.test(spokenText);
+    const fallbackNeuralVoice = hasDevanagari
+      ? voiceInfo.gender === 'male'
+        ? 'hi-IN-MadhurNeural'
+        : 'hi-IN-SwaraNeural'
+      : voiceInfo.gender === 'male'
+        ? 'en-US-AndrewNeural'
+        : 'en-US-AriaNeural';
 
-      const textFallback = await callOpenRouterWithTextFallback(
-        apiKey,
-        [
-          {role: 'system', content: prosodyPrompt},
-          {role: 'user', content: text},
-        ],
-        0.2,
-        requestedTextModel,
-      );
+    const neuralAudio = await synthesizeNeuralAudioMp3(
+      spokenText,
+      neuralVoiceName,
+      fallbackNeuralVoice,
+    );
 
-      if (!textFallback.ok || !textFallback.content) {
-        res.status(textFallback.status || 502).json({
-          error: textFallback.error || 'Failed to prepare speech with OpenRouter.',
-        });
-        return;
-      }
-
-      const parsed = parseJsonSafe<{
-        spokenText?: string;
-        segments?: Array<{text?: string; pauseAfterMs?: number; emphasis?: string}>;
-      }>(textFallback.content);
-
-      const segments = Array.isArray(parsed?.segments)
-        ? parsed.segments
-            .filter((seg) => typeof seg?.text === 'string' && seg.text.trim().length > 0)
-            .slice(0, 80)
-            .map((seg) => ({
-              text: seg.text!.trim(),
-              pauseAfterMs: clampNumber(seg.pauseAfterMs, 80, 1400, pauseMsBase),
-              emphasis:
-                seg.emphasis === 'warm' || seg.emphasis === 'strong' ? seg.emphasis : 'normal',
-            }))
-        : [
-            {
-              text,
-              pauseAfterMs: pauseMsBase,
-              emphasis: 'normal' as const,
-            },
-          ];
-
+    if (neuralAudio.ok && neuralAudio.audioBase64) {
       res.json({
         ok: true,
-        mode: 'openrouter-prosody',
-        spokenText:
-          typeof parsed?.spokenText === 'string' && parsed.spokenText.trim()
-            ? parsed.spokenText.trim()
-            : text,
+        mode: 'openrouter-audio',
+        audioBase64: neuralAudio.audioBase64,
+        audioFormat: 'mp3',
+        transcript: spokenText,
         segments,
         voiceId: voiceKey,
         language: languageKey,
@@ -739,205 +811,219 @@ async function startServer(): Promise<void> {
         speed,
         pitch,
         pauseStrength,
-        modelUsed: textFallback.modelUsed,
+        modelUsed,
       });
-    },
-  );
+      return;
+    }
 
-  app.post(
-    '/api/studio/translate',
-    rateLimitMiddleware,
-    studioGuardMiddleware,
-    async (req: Request, res: Response) => {
-      const apiKey = getOpenRouterApiKey();
-      if (!apiKey) {
-        res.status(503).json({
-          error:
-            'OpenRouter API key is not configured on the server. Set OPENROUTER_API_KEY in your environment secrets.',
-        });
-        return;
-      }
-
-      const body = req.body as Record<string, unknown>;
-      const text = validateTextInput(body?.text);
-      if (!text) {
-        res.status(400).json({
-          error: `Please provide text between 1 and ${MAX_TEXT_LENGTH} characters.`,
-        });
-        return;
-      }
-
-      const targetLang =
-        typeof body?.targetLanguage === 'string' && body.targetLanguage in SUPPORTED_LANGUAGES
-          ? body.targetLanguage
-          : 'hi';
-      const targetInfo = SUPPORTED_LANGUAGES[targetLang];
-
-      const tone =
-        typeof body?.tone === 'string' && ALLOWED_STYLES.has(body.tone)
-          ? body.tone
-          : 'conversational';
-
-      const systemPrompt = [
-        `You are an expert multilingual speech translator and localization writer for ${targetInfo.name}.`,
-        `Translate the user's text into natural, spoken ${targetInfo.name} in a ${tone} tone so it sounds authentic when read aloud by a native speaker.`,
-        'Respond strictly with valid JSON only, matching:',
-        '{"detectedLanguage":"English","translatedText":"...","transliteration":"Required Latin phonetic reading whenever target language uses non-Latin script (Hindi, Japanese, Korean, Arabic, Mandarin, Tamil, Telugu, Bengali), empty string only for Latin scripts","spokenReadyText":"version optimized with natural spoken flow","culturalNote":"1 concise sentence explaining tone/idiom adaptation"}',
-      ].join(' ');
-
-      const requestedModel = validateModelId(body?.model);
-
-      const result = await callOpenRouterWithTextFallback(
-        apiKey,
-        [
-          {role: 'system', content: systemPrompt},
-          {role: 'user', content: text},
-        ],
-        0.3,
-        requestedModel,
-      );
-
-      if (!result.ok || !result.content) {
-        res.status(result.status || 502).json({
-          error: result.error || 'Translation failed via OpenRouter.',
-        });
-        return;
-      }
-
-      const parsed = parseJsonSafe<{
-        detectedLanguage?: string;
-        translatedText?: string;
-        transliteration?: string;
-        spokenReadyText?: string;
-        culturalNote?: string;
-      }>(result.content);
-
-      const translatedText =
-        typeof parsed?.translatedText === 'string' && parsed.translatedText.trim()
-          ? parsed.translatedText.trim()
-          : result.content.trim();
-
-      res.json({
-        ok: true,
-        detectedLanguage:
-          typeof parsed?.detectedLanguage === 'string' ? parsed.detectedLanguage : 'Auto-detected',
-        targetLanguage: targetLang,
-        targetLanguageName: targetInfo.name,
-        bcp47: targetInfo.bcp47,
-        translatedText,
-        transliteration:
-          typeof parsed?.transliteration === 'string' ? parsed.transliteration.trim() : '',
-        spokenReadyText:
-          typeof parsed?.spokenReadyText === 'string' && parsed.spokenReadyText.trim()
-            ? parsed.spokenReadyText.trim()
-            : translatedText,
-        culturalNote:
-          typeof parsed?.culturalNote === 'string' ? parsed.culturalNote.trim() : '',
-        modelUsed: result.modelUsed,
+    if (!apiKey) {
+      res.status(503).json({
+        error:
+          'OpenRouter API key is not configured on the server. Set OPENROUTER_API_KEY in your environment secrets.',
       });
-    },
-  );
+      return;
+    }
 
-  app.post(
-    '/api/studio/rewrite',
-    rateLimitMiddleware,
-    studioGuardMiddleware,
-    async (req: Request, res: Response) => {
-      const apiKey = getOpenRouterApiKey();
-      if (!apiKey) {
-        res.status(503).json({
-          error:
-            'OpenRouter API key is not configured on the server. Set OPENROUTER_API_KEY in your environment secrets.',
-        });
-        return;
-      }
+    res.json({
+      ok: true,
+      mode: 'openrouter-prosody',
+      spokenText,
+      segments,
+      voiceId: voiceKey,
+      language: languageKey,
+      bcp47: languageInfo.bcp47,
+      speed,
+      pitch,
+      pauseStrength,
+      modelUsed,
+    });
+  });
 
-      const body = req.body as Record<string, unknown>;
-      const text = validateTextInput(body?.text);
-      if (!text) {
-        res.status(400).json({
-          error: `Please provide text between 1 and ${MAX_TEXT_LENGTH} characters.`,
-        });
-        return;
-      }
-
-      const style =
-        typeof body?.style === 'string' && ALLOWED_STYLES.has(body.style)
-          ? body.style
-          : 'conversational';
-      const task =
-        typeof body?.task === 'string' && ALLOWED_REWRITE_TASKS.has(body.task)
-          ? body.task
-          : 'rewrite';
-      const languageKey =
-        typeof body?.language === 'string' && body.language in SUPPORTED_LANGUAGES
-          ? body.language
-          : 'en';
-      const languageInfo = SUPPORTED_LANGUAGES[languageKey];
-
-      const taskInstructions: Record<string, string> = {
-        rewrite: `Rewrite and refine this text into a natural, spoken ${style} script in ${languageInfo.name} with smooth rhythm and natural breath pauses.`,
-        correct: `Fix grammar, punctuation, clarity, and awkward phrasing for spoken ${languageInfo.name} while preserving the original meaning and ${style} tone.`,
-        summarize_speech: `Condense this into a punchy, memorable 20-35 second spoken ${style} script in ${languageInfo.name}.`,
-        expand_script: `Expand this idea into a rich, engaging spoken ${style} monologue in ${languageInfo.name} ready for voiceover.`,
-      };
-
-      const systemPrompt = [
-        'You are SONIXX AI Script Writer.',
-        taskInstructions[task],
-        'Respond strictly with valid JSON only, matching:',
-        '{"rewrittenScript":"the ready-to-speak script","improvements":["short bullet 1","short bullet 2","short bullet 3"]}',
-      ].join(' ');
-
-      const requestedModel = validateModelId(body?.model);
-
-      const result = await callOpenRouterWithTextFallback(
-        apiKey,
-        [
-          {role: 'system', content: systemPrompt},
-          {role: 'user', content: text},
-        ],
-        0.55,
-        requestedModel,
-      );
-
-      if (!result.ok || !result.content) {
-        res.status(result.status || 502).json({
-          error: result.error || 'Script rewriting failed via OpenRouter.',
-        });
-        return;
-      }
-
-      const parsed = parseJsonSafe<{
-        rewrittenScript?: string;
-        improvements?: string[];
-      }>(result.content);
-
-      const rewrittenScript =
-        typeof parsed?.rewrittenScript === 'string' && parsed.rewrittenScript.trim()
-          ? parsed.rewrittenScript.trim()
-          : result.content.trim();
-
-      const words = rewrittenScript.split(/\s+/).filter(Boolean).length;
-      const estimatedSeconds = Math.max(2, Math.round((words / 145) * 60));
-
-      res.json({
-        ok: true,
-        rewrittenScript,
-        improvements: Array.isArray(parsed?.improvements)
-          ? parsed.improvements.filter((i) => typeof i === 'string').slice(0, 5)
-          : ['Refined cadence for natural spoken delivery'],
-        wordCount: words,
-        estimatedSeconds,
-        modelUsed: result.modelUsed,
+  app.post('/api/studio/translate', rateLimitMiddleware, studioGuardMiddleware, async (req, res) => {
+    const apiKey = getOpenRouterApiKey();
+    if (!apiKey) {
+      res.status(503).json({
+        error:
+          'OpenRouter API key is not configured on the server. Set OPENROUTER_API_KEY in your environment secrets.',
       });
-    },
-  );
+      return;
+    }
 
-  // Catch-all for unknown /api/* routes
+    const body = req.body || {};
+    const text = validateTextInput(body?.text);
+    if (!text) {
+      res.status(400).json({
+        error: `Please provide text between 1 and ${MAX_TEXT_LENGTH} characters.`,
+      });
+      return;
+    }
+
+    const targetLang =
+      typeof body?.targetLanguage === 'string' && body.targetLanguage in SUPPORTED_LANGUAGES
+        ? body.targetLanguage
+        : 'hi';
+    const targetInfo = SUPPORTED_LANGUAGES[targetLang];
+
+    const tone =
+      typeof body?.tone === 'string' && ALLOWED_STYLES.has(body.tone)
+        ? body.tone
+        : 'conversational';
+
+    const systemPrompt = [
+      `You are an expert multilingual speech translator and localization writer for ${targetInfo.name}.`,
+      `Translate the user's text into natural, spoken ${targetInfo.name} in a ${tone} tone so it sounds authentic when read aloud by a native speaker.`,
+      'Respond strictly with valid JSON only, matching:',
+      '{"detectedLanguage":"English","translatedText":"...","transliteration":"Required Latin phonetic reading whenever target language uses non-Latin script (Hindi, Japanese, Korean, Arabic, Mandarin, Tamil, Telugu, Bengali), empty string only for Latin scripts","spokenReadyText":"version optimized with natural spoken flow","culturalNote":"1 concise sentence explaining tone/idiom adaptation"}',
+    ].join(' ');
+
+    const requestedModel = validateModelId(body?.model);
+
+    const result = await callOpenRouterWithTextFallback(
+      apiKey,
+      [
+        {role: 'system', content: systemPrompt},
+        {role: 'user', content: text},
+      ],
+      0.3,
+      requestedModel,
+    );
+
+    if (!result.ok || !result.content) {
+      res.status(result.status || 502).json({
+        error: result.error || 'Translation failed via OpenRouter.',
+      });
+      return;
+    }
+
+    const parsed = parseJsonSafe(result.content);
+
+    const translatedText =
+      typeof parsed?.translatedText === 'string' && parsed.translatedText.trim()
+        ? parsed.translatedText.trim()
+        : result.content.trim();
+
+    res.json({
+      ok: true,
+      detectedLanguage:
+        typeof parsed?.detectedLanguage === 'string' ? parsed.detectedLanguage : 'Auto-detected',
+      targetLanguage: targetLang,
+      targetLanguageName: targetInfo.name,
+      bcp47: targetInfo.bcp47,
+      translatedText,
+      transliteration:
+        typeof parsed?.transliteration === 'string' ? parsed.transliteration.trim() : '',
+      spokenReadyText:
+        typeof parsed?.spokenReadyText === 'string' && parsed.spokenReadyText.trim()
+          ? parsed.spokenReadyText.trim()
+          : translatedText,
+      culturalNote:
+        typeof parsed?.culturalNote === 'string' ? parsed.culturalNote.trim() : '',
+      modelUsed: result.modelUsed,
+    });
+  });
+
+  app.post('/api/studio/rewrite', rateLimitMiddleware, studioGuardMiddleware, async (req, res) => {
+    const apiKey = getOpenRouterApiKey();
+    if (!apiKey) {
+      res.status(503).json({
+        error:
+          'OpenRouter API key is not configured on the server. Set OPENROUTER_API_KEY in your environment secrets.',
+      });
+      return;
+    }
+
+    const body = req.body || {};
+    const text = validateTextInput(body?.text);
+    if (!text) {
+      res.status(400).json({
+        error: `Please provide text between 1 and ${MAX_TEXT_LENGTH} characters.`,
+      });
+      return;
+    }
+
+    const style =
+      typeof body?.style === 'string' && ALLOWED_STYLES.has(body.style)
+        ? body.style
+        : 'conversational';
+    const task =
+      typeof body?.task === 'string' && ALLOWED_REWRITE_TASKS.has(body.task)
+        ? body.task
+        : 'rewrite';
+    const languageKey =
+      typeof body?.language === 'string' && body.language in SUPPORTED_LANGUAGES
+        ? body.language
+        : 'en';
+    const languageInfo = SUPPORTED_LANGUAGES[languageKey];
+
+    const taskInstructions: Record<string, string> = {
+      rewrite: `Rewrite and refine this text into a natural, spoken ${style} script in ${languageInfo.name} with smooth rhythm and natural breath pauses.`,
+      correct: `Fix grammar, punctuation, clarity, and awkward phrasing for spoken ${languageInfo.name} while preserving the original meaning and ${style} tone.`,
+      summarize_speech: `Condense this into a punchy, memorable 20-35 second spoken ${style} script in ${languageInfo.name}.`,
+      expand_script: `Expand this idea into a rich, engaging spoken ${style} monologue in ${languageInfo.name} ready for voiceover.`,
+    };
+
+    const systemPrompt = [
+      'You are SONIXX AI Script Writer.',
+      taskInstructions[task],
+      'Respond strictly with valid JSON only, matching:',
+      '{"rewrittenScript":"the ready-to-speak script","improvements":["short bullet 1","short bullet 2","short bullet 3"]}',
+    ].join(' ');
+
+    const requestedModel = validateModelId(body?.model);
+
+    const result = await callOpenRouterWithTextFallback(
+      apiKey,
+      [
+        {role: 'system', content: systemPrompt},
+        {role: 'user', content: text},
+      ],
+      0.55,
+      requestedModel,
+    );
+
+    if (!result.ok || !result.content) {
+      res.status(result.status || 502).json({
+        error: result.error || 'Script rewriting failed via OpenRouter.',
+      });
+      return;
+    }
+
+    const parsed = parseJsonSafe(result.content);
+
+    const rewrittenScript =
+      typeof parsed?.rewrittenScript === 'string' && parsed.rewrittenScript.trim()
+        ? parsed.rewrittenScript.trim()
+        : result.content.trim();
+
+    const words = rewrittenScript.split(/\s+/).filter(Boolean).length;
+    const estimatedSeconds = Math.max(2, Math.round((words / 145) * 60));
+
+    res.json({
+      ok: true,
+      rewrittenScript,
+      improvements: Array.isArray(parsed?.improvements)
+        ? (parsed.improvements as unknown[]).filter((i): i is string => typeof i === 'string').slice(0, 5)
+        : ['Refined cadence for natural spoken delivery'],
+      wordCount: words,
+      estimatedSeconds,
+      modelUsed: result.modelUsed,
+    });
+  });
+
+  // Always respond with JSON for malformed /api bodies or unknown /api routes
+  app.use('/api', (err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    if (err) {
+      res.status(400).json({error: 'Invalid API request payload.'});
+      return;
+    }
+    res.status(404).json({error: 'API endpoint not found.'});
+  });
+
   app.use('/api', (_req: Request, res: Response) => {
     res.status(404).json({error: 'API endpoint not found.'});
   });
+
+  const distDir = path.resolve(__dirname, 'dist');
 
   if (process.env.NODE_ENV !== 'production') {
     const {createServer: createViteServer} = await import('vite');
@@ -947,9 +1033,8 @@ async function startServer(): Promise<void> {
     });
     app.use(vite.middlewares);
   } else {
-    const distDir = path.resolve(__dirname, 'dist');
     app.use(express.static(distDir));
-    app.get('/{*splat}', (_req: Request, res: Response) => {
+    app.get('*', (_req, res) => {
       res.sendFile(path.join(distDir, 'index.html'));
     });
   }

@@ -23,6 +23,7 @@ import {
   VOICE_PERSONAS,
 } from '../data/studioData';
 import type {RewriteTask, SpeakingStyle} from '../types/studio';
+import {safeJsonFetch} from '../utils/apiClient';
 
 interface PageProps {
   theme: 'light' | 'dark';
@@ -260,6 +261,7 @@ export function MultiLanguagePage({theme, onToggleTheme}: PageProps) {
     setSelectedLanguage,
     setTtsText,
     generateSpeech,
+    ttsLoading,
     pushHistoryItem,
     navigate,
   } = useStudio();
@@ -293,7 +295,17 @@ export function MultiLanguagePage({theme, onToggleTheme}: PageProps) {
     setError(null);
     setLoading(true);
     try {
-      const res = await fetch('/api/studio/translate', {
+      const res = await safeJsonFetch<{
+        detectedLanguage: string;
+        targetLanguage: string;
+        targetLanguageName: string;
+        bcp47: string;
+        translatedText: string;
+        transliteration: string;
+        spokenReadyText: string;
+        culturalNote: string;
+        modelUsed?: string;
+      }>('/api/studio/translate', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -305,10 +317,10 @@ export function MultiLanguagePage({theme, onToggleTheme}: PageProps) {
           tone,
         }),
       });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data?.error || 'Translation failed.');
+      if (!res.ok || !res.data) {
+        throw new Error(res.error || 'Translation failed.');
       }
+      const data = res.data;
       setResult(data);
       pushHistoryItem({
         id: `tr_${Date.now()}`,
@@ -493,6 +505,7 @@ export function MultiLanguagePage({theme, onToggleTheme}: PageProps) {
               <div className="pt-4 mt-4 border-t border-[#EAE1D5] dark:border-[#2A223E] flex flex-wrap items-center gap-2.5">
                 <button
                   type="button"
+                  disabled={ttsLoading}
                   onClick={() => {
                     setSelectedLanguage(result.targetLanguage);
                     generateSpeech(
@@ -502,10 +515,14 @@ export function MultiLanguagePage({theme, onToggleTheme}: PageProps) {
                       'translate',
                     );
                   }}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-semibold bg-[#6E41F7] text-white hover:opacity-90 transition-opacity whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-semibold bg-[#6E41F7] text-white hover:opacity-90 disabled:opacity-50 transition-opacity whitespace-nowrap"
                 >
-                  <Volume2 className="w-3.5 h-3.5" />
-                  <span>Speak Translation</span>
+                  {ttsLoading ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Volume2 className="w-3.5 h-3.5" />
+                  )}
+                  <span>{ttsLoading ? 'Generating...' : 'Speak Translation'}</span>
                 </button>
                 <button
                   type="button"
@@ -534,11 +551,13 @@ export function MultiLanguagePage({theme, onToggleTheme}: PageProps) {
 export function ScriptWriterPage({theme, onToggleTheme}: PageProps) {
   const {
     selectedLanguage,
+    setSelectedLanguage,
     selectedVoiceId,
     setSelectedVoiceId,
     controls,
     setTtsText,
     generateSpeech,
+    ttsLoading,
     pushHistoryItem,
     navigate,
   } = useStudio();
@@ -568,7 +587,13 @@ export function ScriptWriterPage({theme, onToggleTheme}: PageProps) {
     setError(null);
     setLoading(true);
     try {
-      const res = await fetch('/api/studio/rewrite', {
+      const res = await safeJsonFetch<{
+        rewrittenScript: string;
+        improvements: string[];
+        wordCount: number;
+        estimatedSeconds: number;
+        modelUsed?: string;
+      }>('/api/studio/rewrite', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -581,10 +606,10 @@ export function ScriptWriterPage({theme, onToggleTheme}: PageProps) {
           language: selectedLanguage,
         }),
       });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data?.error || 'Script rewriting failed.');
+      if (!res.ok || !res.data) {
+        throw new Error(res.error || 'Script rewriting failed.');
       }
+      const data = res.data;
       setResult(data);
       const langObj =
         SUPPORTED_LANGUAGES.find((l) => l.code === selectedLanguage) || SUPPORTED_LANGUAGES[0];
@@ -648,18 +673,32 @@ export function ScriptWriterPage({theme, onToggleTheme}: PageProps) {
                 ))}
               </div>
 
-              <select
-                aria-label="Voice persona"
-                value={selectedVoiceId}
-                onChange={(e) => setSelectedVoiceId(e.target.value)}
-                className="rounded-lg border border-[#E4DBD0] dark:border-[#342B4B] bg-white dark:bg-[#14111E] px-2.5 py-1.5 text-xs font-medium"
-              >
-                {VOICE_PERSONAS.map((v) => (
-                  <option key={v.id} value={v.id}>
-                    Voice: {v.name} ({v.genderHint === 'male' ? 'Male' : 'Female'})
-                  </option>
-                ))}
-              </select>
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  aria-label="Script language"
+                  value={selectedLanguage}
+                  onChange={(e) => setSelectedLanguage(e.target.value)}
+                  className="rounded-lg border border-[#E4DBD0] dark:border-[#342B4B] bg-white dark:bg-[#14111E] px-2.5 py-1.5 text-xs font-medium"
+                >
+                  {SUPPORTED_LANGUAGES.map((l) => (
+                    <option key={l.code} value={l.code}>
+                      {l.name}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  aria-label="Voice persona"
+                  value={selectedVoiceId}
+                  onChange={(e) => setSelectedVoiceId(e.target.value)}
+                  className="rounded-lg border border-[#E4DBD0] dark:border-[#342B4B] bg-white dark:bg-[#14111E] px-2.5 py-1.5 text-xs font-medium"
+                >
+                  {VOICE_PERSONAS.map((v) => (
+                    <option key={v.id} value={v.id}>
+                      Voice: {v.name} ({v.genderHint === 'male' ? 'Male' : 'Female'})
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
 
             <textarea
@@ -764,13 +803,18 @@ export function ScriptWriterPage({theme, onToggleTheme}: PageProps) {
               <div className="pt-4 mt-4 border-t border-[#EAE1D5] dark:border-[#2A223E] flex flex-wrap items-center gap-2.5">
                 <button
                   type="button"
+                  disabled={ttsLoading}
                   onClick={() =>
                     generateSpeech(result.rewrittenScript, selectedLanguage, selectedVoiceId, 'rewrite')
                   }
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-semibold bg-[#6E41F7] text-white hover:opacity-90 transition-opacity whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-semibold bg-[#6E41F7] text-white hover:opacity-90 disabled:opacity-50 transition-opacity whitespace-nowrap"
                 >
-                  <Volume2 className="w-3.5 h-3.5" />
-                  <span>Speak Script</span>
+                  {ttsLoading ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Volume2 className="w-3.5 h-3.5" />
+                  )}
+                  <span>{ttsLoading ? 'Generating...' : 'Speak Script'}</span>
                 </button>
                 <button
                   type="button"
@@ -799,10 +843,7 @@ export function VoiceLibraryPage({theme, onToggleTheme}: PageProps) {
   const {
     selectedVoiceId,
     setSelectedVoiceId,
-    apiConfigured,
-    controls,
     generateSpeech,
-    loadAudioIntoPlayer,
     navigate,
   } = useStudio();
 
@@ -823,30 +864,13 @@ export function VoiceLibraryPage({theme, onToggleTheme}: PageProps) {
     if (!persona) return;
     setSelectedVoiceId(persona.id);
     const previewLang = persona.languages[0] || 'en';
-    const langObj =
-      SUPPORTED_LANGUAGES.find((l) => l.code === previewLang) || SUPPORTED_LANGUAGES[0];
 
     setPreviewingId(persona.id);
-    if (apiConfigured) {
+    try {
       await generateSpeech(persona.sampleLine, previewLang, persona.id, 'voices');
-    } else {
-      await loadAudioIntoPlayer(
-        {
-          id: `preview_${persona.id}`,
-          text: persona.sampleLine,
-          voiceId: persona.id,
-          language: previewLang,
-          bcp47: langObj.bcp47,
-          mode: 'openrouter-prosody',
-          segments: [{text: persona.sampleLine, pauseAfterMs: 300, emphasis: 'normal'}],
-          controls: {...controls},
-          createdAt: Date.now(),
-        },
-        true,
-        'voices',
-      );
+    } finally {
+      setPreviewingId(null);
     }
-    setPreviewingId(null);
   };
 
   return (

@@ -22,6 +22,7 @@ import {
   renderAdjustedBuffer,
   triggerBlobDownload,
 } from '../utils/audioEngine';
+import {safeJsonFetch} from '../utils/apiClient';
 import {
   clearHistoryStorage,
   loadHistory,
@@ -266,14 +267,11 @@ export function StudioProvider({children}: {children: React.ReactNode}) {
 
   useEffect(() => {
     let active = true;
-    fetch('/api/health')
-      .then((res) => res.json())
-      .then((data) => {
-        if (active && typeof data?.apiConfigured === 'boolean') {
-          setApiConfigured(data.apiConfigured);
-        }
-      })
-      .catch(() => {});
+    safeJsonFetch<{ok?: boolean; apiConfigured?: boolean}>('/api/health').then((res) => {
+      if (active && res.ok && typeof res.data?.apiConfigured === 'boolean') {
+        setApiConfigured(res.data.apiConfigured);
+      }
+    });
 
     // Warm up browser speech synthesis voice list and subscribe to async loading
     let removeVoicesListener: (() => void) | null = null;
@@ -574,7 +572,10 @@ export function StudioProvider({children}: {children: React.ReactNode}) {
 
       if (result.mode === 'openrouter-audio' && result.audioBase64) {
         try {
-          const decoded = await decodeBase64Audio(result.audioBase64);
+          const decoded = await decodeBase64Audio(
+            result.audioBase64,
+            result.audioBase64.startsWith('UklGR') ? 'wav' : 'mp3',
+          );
           decodedBufferByScopeRef.current[scope] = decoded.buffer;
           decodedBufferByScopeRef.current.global = decoded.buffer;
           objectUrlByScopeRef.current[scope] = decoded.blobUrl;
@@ -817,7 +818,16 @@ export function StudioProvider({children}: {children: React.ReactNode}) {
       setExportNoticeByScope((prev) => ({...prev, [scope]: null}));
 
       try {
-        const res = await fetch('/api/studio/tts', {
+        const res = await safeJsonFetch<{
+          mode?: string;
+          transcript?: string;
+          spokenText?: string;
+          bcp47?: string;
+          audioBase64?: string;
+          audioFormat?: string;
+          segments?: SpeechSegment[];
+          modelUsed?: string;
+        }>('/api/studio/tts', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -833,14 +843,48 @@ export function StudioProvider({children}: {children: React.ReactNode}) {
           }),
         });
 
-        const data = await res.json();
-        if (!res.ok) {
-          throw new Error(data?.error || 'Could not generate speech.');
-        }
-
         const langObj =
           SUPPORTED_LANGUAGES.find((l) => l.code === langCode) || SUPPORTED_LANGUAGES[0];
         const id = `tts_${Date.now()}`;
+
+        if (res.routeUnavailable) {
+          const fallbackGenerated: GeneratedAudioResult = {
+            id,
+            text: clean,
+            voiceId,
+            language: langCode,
+            bcp47: langObj.bcp47,
+            mode: 'openrouter-prosody',
+            segments: buildSmoothPlayableSegments(undefined, clean, controls.pauseStrength),
+            controls: {...controls},
+            createdAt: Date.now(),
+          };
+          if (scope === 'tts') {
+            setTtsTranscript(clean);
+          }
+          await loadAudioIntoPlayer(fallbackGenerated, true, scope);
+          pushHistoryItem({
+            id,
+            tool: 'tts',
+            title: clean.slice(0, 56) + (clean.length > 56 ? '...' : ''),
+            inputText: clean,
+            outputText: clean,
+            language: langCode,
+            bcp47: fallbackGenerated.bcp47,
+            voiceId,
+            controls: {...controls},
+            mode: fallbackGenerated.mode,
+            segments: fallbackGenerated.segments,
+            createdAt: fallbackGenerated.createdAt,
+          });
+          return;
+        }
+
+        if (!res.ok || !res.data) {
+          throw new Error(res.error || 'Could not generate speech.');
+        }
+
+        const data = res.data;
         const spoken = data.transcript || data.spokenText || clean;
         if (scope === 'tts') {
           setTtsTranscript(spoken);
@@ -901,21 +945,73 @@ export function StudioProvider({children}: {children: React.ReactNode}) {
         return;
       }
 
-      const buf = decodedBufferByScopeRef.current[scope];
-      if (targetAudio.mode !== 'openrouter-audio' || !buf) {
-        const blob = new Blob([targetAudio.text], {type: 'text/plain;charset=utf-8'});
-        triggerBlobDownload(blob, `sonixx-script-${targetAudio.language}.txt`);
-        setExportNoticeByScope((prev) => ({
-          ...prev,
-          [scope]:
-            'Saved spoken script (.txt). Neural WAV/MP3 audio export activates automatically when your OpenRouter key has access to openai/gpt-4o-audio-preview.',
-        }));
-        return;
-      }
-
       setExportingFormat(format);
       setExportNoticeByScope((prev) => ({...prev, [scope]: null}));
+
       try {
+        let buf = decodedBufferByScopeRef.current[scope];
+
+        // If audio buffer isn't cached yet (e.g. older history clip or translated text), fetch & decode real audio now
+        if (!buf && targetAudio.audioBase64) {
+          const decoded = await decodeBase64Audio(
+            targetAudio.audioBase64,
+            targetAudio.audioBase64.startsWith('UklGR') ? 'wav' : 'mp3',
+          );
+          buf = decoded.buffer;
+          decodedBufferByScopeRef.current[scope] = decoded.buffer;
+        }
+
+        let exportFetchError: string | null = null;
+        if (!buf) {
+          const res = await safeJsonFetch<{
+            audioBase64?: string;
+            audioFormat?: string;
+          }>('/api/studio/tts', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-Requested-With': 'sonixx-studio',
+            },
+            body: JSON.stringify({
+              text: targetAudio.text,
+              language: targetAudio.language,
+              voiceId: targetAudio.voiceId,
+              speed: controls.speed,
+              pitch: controls.pitch,
+              pauseStrength: controls.pauseStrength,
+            }),
+          });
+          if (res.ok && typeof res.data?.audioBase64 === 'string' && res.data.audioBase64.length > 0) {
+            const decoded = await decodeBase64Audio(
+              res.data.audioBase64,
+              res.data.audioFormat === 'wav' ? 'wav' : 'mp3',
+            );
+            buf = decoded.buffer;
+            decodedBufferByScopeRef.current[scope] = decoded.buffer;
+            objectUrlByScopeRef.current[scope] = decoded.blobUrl;
+            setAudioByScope((prev) => ({
+              ...prev,
+              [scope]: {
+                ...targetAudio,
+                mode: 'openrouter-audio',
+                audioBase64: res.data?.audioBase64,
+              },
+            }));
+          } else if (!res.ok) {
+            exportFetchError = res.error;
+          }
+        }
+
+        if (!buf) {
+          setExportNoticeByScope((prev) => ({
+            ...prev,
+            [scope]:
+              exportFetchError ||
+              'Could not render downloadable audio right now. Please try generating speech again.',
+          }));
+          return;
+        }
+
         const processedBuffer = await renderAdjustedBuffer(buf, controls.speed, controls.pitch);
         const blob =
           format === 'wav'
@@ -924,7 +1020,7 @@ export function StudioProvider({children}: {children: React.ReactNode}) {
         triggerBlobDownload(blob, `sonixx-${targetAudio.voiceId}-${targetAudio.language}.${format}`);
         setExportNoticeByScope((prev) => ({
           ...prev,
-          [scope]: `Exported ${format.toUpperCase()} audio successfully.`,
+          [scope]: `Downloaded ${format.toUpperCase()} audio successfully.`,
         }));
       } catch {
         setExportNoticeByScope((prev) => ({
@@ -935,7 +1031,7 @@ export function StudioProvider({children}: {children: React.ReactNode}) {
         setExportingFormat(null);
       }
     },
-    [audioByScope, controls.pitch, controls.speed],
+    [audioByScope, controls.pauseStrength, controls.pitch, controls.speed],
   );
 
   const getAudioForScope = useCallback(
