@@ -29,7 +29,7 @@ import {
   triggerBlobDownload,
   validateAndCreateAudioBlobUrl,
 } from '../utils/audioEngine';
-import {resolveApiUrl, safeJsonFetch} from '../utils/apiClient';
+import {fetchAudioBlob, safeJsonFetch} from '../utils/apiClient';
 import {
   clearHistoryStorage,
   loadHistory,
@@ -882,11 +882,10 @@ export function StudioProvider({children}: {children: React.ReactNode}) {
           objectUrlByScopeRef.current.global = blobUrl;
         }
 
-        // Standard HTML5 Blob URL first (zero extra network/cookie hops); server HTTP URL as fallback
-        const resolvedServerUrl = result.audioUrl ? resolveApiUrl(result.audioUrl) : '';
-        const primaryUrl = blobUrl || resolvedServerUrl || '';
+        // Standard HTML5 Blob URL first (zero extra network/cookie hops); same-origin server URL as fallback
+        const primaryUrl = blobUrl || result.audioUrl || '';
         const fallbackUrl =
-          blobUrl && resolvedServerUrl && resolvedServerUrl !== blobUrl ? resolvedServerUrl : '';
+          blobUrl && result.audioUrl && result.audioUrl !== blobUrl ? result.audioUrl : '';
 
         if (!primaryUrl) {
           setExportNoticeByScope((prev) => ({
@@ -1044,13 +1043,10 @@ export function StudioProvider({children}: {children: React.ReactNode}) {
             objectUrlByScopeRef.current[scope] = blobUrl;
           }
         }
-        const resolvedServerUrl = targetAudio.audioUrl
-          ? resolveApiUrl(targetAudio.audioUrl)
-          : '';
-        const primaryUrl = blobUrl || resolvedServerUrl || '';
+        const primaryUrl = blobUrl || targetAudio.audioUrl || '';
         const fallbackUrl =
-          blobUrl && resolvedServerUrl && resolvedServerUrl !== blobUrl
-            ? resolvedServerUrl
+          blobUrl && targetAudio.audioUrl && targetAudio.audioUrl !== blobUrl
+            ? targetAudio.audioUrl
             : '';
 
         if (!primaryUrl) {
@@ -1267,46 +1263,6 @@ export function StudioProvider({children}: {children: React.ReactNode}) {
           SUPPORTED_LANGUAGES.find((l) => l.code === langCode) || SUPPORTED_LANGUAGES[0];
         const id = `tts_${Date.now()}`;
 
-        if (res.routeUnavailable) {
-          const fallbackGenerated: GeneratedAudioResult = {
-            id,
-            text: clean,
-            voiceId: effectiveVoiceId,
-            language: langCode,
-            bcp47: langObj.bcp47,
-            mode: 'openrouter-prosody',
-            segments: buildSmoothPlayableSegments(undefined, clean, controls.pauseStrength),
-            controls: {...controls},
-            createdAt: Date.now(),
-          };
-          if (scope === 'tts') {
-            setTtsTranscript(clean);
-          }
-          // Do not autoplay after async fetch; let user start playback with an explicit tap
-          await loadAudioIntoPlayer(fallbackGenerated, false, scope);
-          const staticMsg =
-            'Live studio backend is unavailable on this static deployment. Device speech is ready to try, but server audio and MP3/WAV download require the SONNIXX server.';
-          if (scope === 'tts') {
-            setTtsError(staticMsg);
-          }
-          setExportNoticeByScope((prev) => ({...prev, [scope]: staticMsg}));
-          pushHistoryItem({
-            id,
-            tool: 'tts',
-            title: clean.slice(0, 56) + (clean.length > 56 ? '...' : ''),
-            inputText: clean,
-            outputText: clean,
-            language: langCode,
-            bcp47: fallbackGenerated.bcp47,
-            voiceId: effectiveVoiceId,
-            controls: {...controls},
-            mode: fallbackGenerated.mode,
-            segments: fallbackGenerated.segments,
-            createdAt: fallbackGenerated.createdAt,
-          });
-          return;
-        }
-
         if (!res.ok || !res.data) {
           throw new Error(res.error || 'Could not generate speech.');
         }
@@ -1412,6 +1368,38 @@ export function StudioProvider({children}: {children: React.ReactNode}) {
           }
         }
 
+        // Stateless direct binary download when speed/pitch match source and audioBase64 isn't cached yet
+        if (!targetAudio.audioBase64 && !decodedBufferByScopeRef.current[scope] && speedUnchanged && pitchUnchanged) {
+          const binaryRes = await fetchAudioBlob('/api/studio/download', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-Requested-With': 'sonnixx-studio',
+            },
+            body: JSON.stringify({
+              text: targetAudio.text,
+              language: targetAudio.language,
+              voiceId: targetAudio.voiceId,
+              pitch: controls.pitch,
+              format,
+            }),
+          });
+          if (binaryRes.ok && binaryRes.blob) {
+            const actualExt: 'mp3' | 'wav' = binaryRes.mimeType?.includes('wav') ? 'wav' : 'mp3';
+            if (actualExt === format) {
+              triggerBlobDownload(
+                binaryRes.blob,
+                `sonnixx-${targetAudio.voiceId}-${targetAudio.language}.${actualExt}`,
+              );
+              setExportNoticeByScope((prev) => ({
+                ...prev,
+                [scope]: `Downloaded ${actualExt.toUpperCase()} audio successfully.`,
+              }));
+              return;
+            }
+          }
+        }
+
         let buf = decodedBufferByScopeRef.current[scope];
 
         // If audio buffer isn't cached yet (e.g. older history clip or translated text), fetch & decode real audio now
@@ -1462,9 +1450,7 @@ export function StudioProvider({children}: {children: React.ReactNode}) {
               },
             }));
           } else if (!res.ok) {
-            exportFetchError = res.routeUnavailable
-              ? 'MP3/WAV download requires the live SONNIXX server (backend route is unavailable on this static deployment).'
-              : res.error;
+            exportFetchError = res.error;
           }
         }
 

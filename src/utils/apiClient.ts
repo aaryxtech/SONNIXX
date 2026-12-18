@@ -3,19 +3,14 @@ export interface SafeJsonResult<T = Record<string, unknown>> {
   status: number;
   data: T | null;
   error: string | null;
-  routeUnavailable: boolean;
 }
 
-export function resolveApiUrl(path: string): string {
-  if (!path) return path;
-  if (/^https?:\/\//i.test(path)) return path;
-  const rawBase =
-    typeof import.meta !== 'undefined' && import.meta.env?.VITE_API_BASE_URL
-      ? String(import.meta.env.VITE_API_BASE_URL).trim()
-      : '';
-  const base = rawBase.replace(/\/+$/, '');
-  if (!base) return path;
-  return `${base}${path.startsWith('/') ? path : `/${path}`}`;
+export interface AudioBlobResult {
+  ok: boolean;
+  status: number;
+  blob: Blob | null;
+  mimeType: string | null;
+  error: string | null;
 }
 
 export async function safeJsonFetch<T = Record<string, unknown>>(
@@ -23,7 +18,7 @@ export async function safeJsonFetch<T = Record<string, unknown>>(
   options?: RequestInit,
 ): Promise<SafeJsonResult<T>> {
   try {
-    const res = await fetch(resolveApiUrl(url), options);
+    const res = await fetch(url, options);
     const rawText = await res.text();
     let parsed: T | null = null;
 
@@ -41,23 +36,21 @@ export async function safeJsonFetch<T = Record<string, unknown>>(
         status: res.status,
         data: parsed,
         error: null,
-        routeUnavailable: false,
       };
     }
 
     const parsedObj = parsed as {error?: string; message?: string} | null;
     const trimmedRaw = rawText.trim();
-    const isHtmlOrPageMissing =
-      res.status === 404 ||
-      /^the page could not be found/i.test(trimmedRaw) ||
+    const isHtmlResponse =
       /^<!doctype html/i.test(trimmedRaw) ||
-      /^<html/i.test(trimmedRaw);
+      /^<html/i.test(trimmedRaw) ||
+      /^the page could not be found/i.test(trimmedRaw);
 
     const friendlyError =
       parsedObj?.error ||
       parsedObj?.message ||
-      (isHtmlOrPageMissing
-        ? 'Studio backend route is unavailable on this static deployment.'
+      (isHtmlResponse
+        ? `API endpoint returned an unexpected response (HTTP ${res.status}). Please retry or verify deployment.`
         : trimmedRaw && trimmedRaw.length < 220
           ? trimmedRaw
           : `Request failed with status ${res.status}.`);
@@ -67,7 +60,6 @@ export async function safeJsonFetch<T = Record<string, unknown>>(
       status: res.status,
       data: parsed,
       error: friendlyError,
-      routeUnavailable: isHtmlOrPageMissing,
     };
   } catch (err) {
     return {
@@ -75,7 +67,66 @@ export async function safeJsonFetch<T = Record<string, unknown>>(
       status: 0,
       data: null,
       error: err instanceof Error ? err.message : 'Network error reaching studio backend.',
-      routeUnavailable: false,
+    };
+  }
+}
+
+export async function fetchAudioBlob(
+  url: string,
+  options?: RequestInit,
+): Promise<AudioBlobResult> {
+  try {
+    const res = await fetch(url, options);
+    const contentType = (res.headers.get('content-type') || '').toLowerCase();
+
+    if (!res.ok) {
+      let errMsg = `Audio download failed with status ${res.status}.`;
+      try {
+        const json = (await res.json()) as {error?: string; message?: string};
+        if (json?.error || json?.message) {
+          errMsg = json.error || json.message || errMsg;
+        }
+      } catch {
+        // Leave HTTP status message
+      }
+      return {ok: false, status: res.status, blob: null, mimeType: null, error: errMsg};
+    }
+
+    if (!contentType.startsWith('audio/')) {
+      return {
+        ok: false,
+        status: res.status,
+        blob: null,
+        mimeType: contentType || null,
+        error: 'Server did not return a valid audio file.',
+      };
+    }
+
+    const blob = await res.blob();
+    if (!blob || blob.size === 0) {
+      return {
+        ok: false,
+        status: res.status,
+        blob: null,
+        mimeType: contentType,
+        error: 'Downloaded audio file was empty.',
+      };
+    }
+
+    return {
+      ok: true,
+      status: res.status,
+      blob,
+      mimeType: contentType.split(';')[0].trim(),
+      error: null,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      status: 0,
+      blob: null,
+      mimeType: null,
+      error: err instanceof Error ? err.message : 'Network error downloading audio.',
     };
   }
 }
